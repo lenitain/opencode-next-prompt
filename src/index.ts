@@ -1,6 +1,5 @@
 import { Plugin } from "@opencode/plugin/tui"
 import type { Context, KeymapLayer } from "@opencode/plugin/tui/context"
-import type { Renderable } from "@opentui/core"
 import { createSuggestionStore } from "./state.ts"
 import { createPredictor } from "./predict.ts"
 import { createAutoSubmit, type AutoSubmitSuggestion } from "./auto-submit.ts"
@@ -55,11 +54,6 @@ const opencodeNextPrompt = Plugin.define({
 
     function focusedPrompt() {
       return asPromptTextarea(context.renderer.currentFocusedEditor)
-    }
-
-    function promptInputIsEmpty(): boolean {
-      const editor = focusedPrompt()
-      return editor !== null && editor.plainText === "" && !isShellMode(context)
     }
 
     /**
@@ -191,14 +185,24 @@ const opencodeNextPrompt = Plugin.define({
       }
     }
 
-    function accept(): void {
+    // The app slot outlives individual prompt editors. Resolve the recipient when
+    // the key is dispatched, since navigation can replace the focused editor.
+    function suggestionToAccept() {
       const current = store.read()
       if (current.kind !== "ready" || current.sessionID !== currentSessionID()) return
+      if (context.keymap.mode.current() !== "base") return
       const editor = focusedPrompt()
-      if (!editor) return
+      if (editor?.plainText === "") return { editor, text: current.text }
+    }
+
+    function accept(): false | void {
+      const suggestion = suggestionToAccept()
+      if (!suggestion) return false
+      const { editor, text } = suggestion
+      debug("accept key", { length: text.length })
       // Same insertion path the host uses for the `tui.prompt.append` event.
       // The suggestion stays ready: deleting the text reveals it again.
-      editor.insertText(current.text)
+      editor.insertText(text)
       setTimeout(() => {
         if (disposed || editor.isDestroyed) return
         editor.invalidateIntrinsicSize()
@@ -265,26 +269,14 @@ const opencodeNextPrompt = Plugin.define({
     // (keymap layers need a live solid owner — see the slot comment).
     const acceptLayer = (): KeymapLayer => ({
       priority: 1000,
-      // Keep the binding inside the prompt textarea: a ready suggestion must
-      // never intercept the right arrow in dialogs, editors, or shell mode.
-      target: () => {
-        const editor = focusedPrompt()
-        if (!editor || isShellMode(context)) return null
-        return editor as unknown as Renderable
-      },
       commands: [
         {
           id: "opencode-next-prompt.accept",
           title: "Accept next-prompt suggestion",
           group: "next-prompt",
-          enabled: () => store.read().kind === "ready",
+          enabled: () => suggestionToAccept() !== undefined,
           bind: options.acceptKey,
-          run: () => {
-            debug("accept key", { kind: store.read().kind, empty: promptInputIsEmpty() })
-            if (promptInputIsEmpty()) accept()
-            // Fall through so the key keeps its default cursor behavior.
-            return false
-          },
+          run: accept,
         },
       ],
     })
