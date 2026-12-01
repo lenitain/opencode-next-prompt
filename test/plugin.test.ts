@@ -344,22 +344,18 @@ test("idle triggers one prediction in a helper session, shows the placeholder, a
   // keymap layer: command registered with the V2 shape
   const layer = fixture.layers[0]?.()
   expect(layer.priority).toBe(1000)
-  expect(layer.target()).toBe(fixture.editor)
-  fixture.mode = "shell"
-  expect(layer.target()).toBeNull()
-  fixture.mode = "base"
   const command = acceptCommand(fixture)
   expect(command.bind).toBe("right")
   expect(command.enabled()).toBe(true)
 
-  // empty input + → → suggestion inserted, key falls through (false)
+  // empty input + → → suggestion inserted and key handled
   expect(fixture.editor.plainText).toBe("")
-  expect(command.run()).toBe(false)
+  expect(command.run()).toBeUndefined()
   expect(fixture.editor.inserted).toEqual([SUGGESTION])
 
   // accepting fills the input; the suggestion stays ready for this turn, so
   // deleting the text reveals it again
-  expect(command.enabled()).toBe(true)
+  expect(command.enabled()).toBe(false)
   expect(fixture.editor.placeholder).toBe(MARKER)
   fixture.editor.plainText = ""
   expect(fixture.editor.placeholder).toBe(MARKER)
@@ -383,6 +379,28 @@ test("idle triggers one prediction in a helper session, shows the placeholder, a
   if (typeof cleanup === "function") await cleanup()
   expect(fixture.slotDisposed).toBe(true)
   for (const handlers of fixture.subscribed.values()) expect(handlers.length).toBe(0)
+})
+
+test("Tab accepts in the replacement editor after session navigation", async () => {
+  const fixture = createFixture({ acceptKey: "tab" })
+  const cleanup = await plugin.setup(fixture.context)
+  fixture.renderSlot()
+  // The host resolves a layer's target when mounting the app slot.
+  const layer = fixture.layers[0]!()
+  const mountedTarget = layer.target?.()
+  const command = layer.commands.find((item: any) => item.bind === "tab")
+
+  const sessionEditor = makeTextarea()
+  fixture.focused = sessionEditor
+  fixture.fireRenderer("focused_editor", sessionEditor, fixture.editor)
+  fixture.fire("session.status", idleEvent)
+  await waitFor(() => sessionEditor.placeholder === ` [tab] ${SUGGESTION}`)
+
+  if ((mountedTarget === undefined || mountedTarget === sessionEditor) && command.enabled()) command.run()
+  expect(sessionEditor.inserted).toEqual([SUGGESTION])
+  expect(fixture.editor.inserted).toEqual([])
+
+  if (typeof cleanup === "function") await cleanup()
 })
 
 test("a draft does not block prediction; clearing reveals the suggestion", async () => {
@@ -461,7 +479,7 @@ test("typing while a prediction is in flight keeps the result for when the input
   fixture.editor.plainText = "typing"
   pending.resolve({ text: SUGGESTION })
   await waitFor(() => fixture.editor.placeholder === MARKER)
-  expect(acceptCommand(fixture).enabled()).toBe(true)
+  expect(acceptCommand(fixture).enabled()).toBe(false)
 
   fixture.editor.plainText = ""
   expect(fixture.editor.placeholder).toBe(MARKER)
@@ -603,7 +621,7 @@ test("shell mode keeps the command placeholder and restores the suggestion after
   fixture.editor.placeholder = 'Run a command… "git status"'
   fixture.fireRenderer("frame")
   expect(fixture.editor.placeholder).toBe('Run a command… "git status"')
-  expect(acceptCommand(fixture).enabled()).toBe(true)
+  expect(acceptCommand(fixture).enabled()).toBe(false)
 
   const command = acceptCommand(fixture)
   expect(command.run()).toBe(false)
@@ -657,7 +675,7 @@ test("focus moving to a dialog preserves the suggestion; refocusing shows it", a
   fixture.fireRenderer("frame")
 
   expect(input.placeholder).toBeNull()
-  expect(acceptCommand(fixture).enabled()).toBe(true)
+  expect(acceptCommand(fixture).enabled()).toBe(false)
 
   // focus returns to the prompt textarea → the suggestion is still there
   fixture.focused = fixture.editor
@@ -676,7 +694,7 @@ test("accept inserts the text and invalidates the editor size", async () => {
   await waitFor(() => fixture.editor.placeholder === MARKER)
   const command = acceptCommand(fixture)
 
-  expect(command.run()).toBe(false)
+  expect(command.run()).toBeUndefined()
   await sleep(10)
   expect(fixture.editor.invalidatedCount).toBe(1)
 
