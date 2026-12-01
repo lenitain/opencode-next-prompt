@@ -39,6 +39,7 @@ One call runs in a disposable, tool-denied child session beneath the active sess
 ## Implementation notes and risks
 
 - The prompt has no plugin slot for an inline hint, so the suggestion is written into the input placeholder. This relies on OpenTUI's placeholder semantics and structural editor detection; a host UI change can break it.
-- Shell mode is detected through the keymap mode. If that changes upstream, verify that the accept key never inserts text into a shell command.
+- Shell mode is a field inside the prompt component, not a keymap mode: `!` changes it while the keymap stays in `base`. The plugin reads `mode` from the `prompt.footer` slot input; a host that stops publishing that input would let the suggestion show and accept in shell mode.
+- Accepting and auto-submit share one decision-point check (idle session, no permission or form dialog in the sessions the view shows, no queued message). A focused multi-line textarea is not enough to identify the prompt: permission rejection and form answers are textareas in `base` mode too.
 - The keymap layer must be registered from the `app` slot render: `context.keymap.layer` resolves through `useContext`, so it needs a live solid owner inside the component tree.
 - The prediction model is resolved in `src/model.ts`; every configured model is validated and reported with a toast instead of running a silently wrong prediction.

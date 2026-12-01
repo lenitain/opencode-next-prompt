@@ -91,13 +91,18 @@ function createFixture(options: Record<string, unknown> = {}) {
   const layers: Array<() => any> = []
   const editor = makeTextarea()
   let focused: any = editor
-  let slotClaim: any
+  let appSlotClaim: any
+  const slotClaims: any[] = []
   let slotDisposed = false
   let sessionStatus = "idle"
-  let mode = "base"
+  let keymapMode = "base"
+  let promptMode: "normal" | "shell" = "normal"
+  let routeSessionID = SESSION_ID
+  let familyIDs: string[] = []
   let agents: any[] = []
-  let permissions: any[] = []
-  let forms: any[] = []
+  const permissionLists = new Map<string, any[]>()
+  const formLists = new Map<string, any[]>()
+  let globalForms: any[] = []
   let queued: any[] = []
   let messages: any[] = [
     { id: "msg_u1", type: "user", text: "修复登录问题" },
@@ -177,13 +182,16 @@ function createFixture(options: Record<string, unknown> = {}) {
       session: {
         status: () => sessionStatus,
         message: { list: () => messages },
-        get: () => ({
-          id: SESSION_ID,
+        get: (sessionID: string) => ({
+          id: sessionID,
           location: { directory: "/tmp/e2e" },
           model: { providerID: "acme", id: "fast", variant: "high" },
         }),
-        permission: { list: () => permissions },
-        form: { list: () => forms },
+        family: () => familyIDs,
+        permission: { list: (sessionID: string) => permissionLists.get(sessionID) },
+        form: {
+          list: (sessionID: string) => (sessionID === "global" ? globalForms : formLists.get(sessionID)),
+        },
         pending: { list: () => queued },
       },
       location: {
@@ -205,19 +213,22 @@ function createFixture(options: Record<string, unknown> = {}) {
       },
     },
     ui: {
-      router: { current: () => ({ type: "session", sessionID: SESSION_ID }) },
+      router: { current: () => ({ type: "session", sessionID: routeSessionID }) },
       tabs: { enabled: () => false, list: () => [] },
       toast: { show: (toast: any) => toasts.push(toast) },
       slot: (claim: any) => {
-        slotClaim = claim
+        slotClaims.push(claim)
+        if (claim.append === "app") appSlotClaim = claim
         return () => {
           slotDisposed = true
+          const index = slotClaims.indexOf(claim)
+          if (index >= 0) slotClaims.splice(index, 1)
         }
       },
     },
     keymap: {
       mode: {
-        current: () => mode,
+        current: () => keymapMode,
         push: () => () => {},
       },
       layer: (factory: () => any) => {
@@ -229,6 +240,23 @@ function createFixture(options: Record<string, unknown> = {}) {
     },
   } as unknown as Context
 
+  const renderPromptFooter = (): void => {
+    for (const claim of slotClaims) {
+      if (claim.append !== "prompt.footer") continue
+      claim.render({
+        get sessionID() {
+          return routeSessionID
+        },
+        get mode() {
+          return promptMode
+        },
+        get showDetails() {
+          return true
+        },
+      })
+    }
+  }
+
   return {
     context,
     editor,
@@ -239,14 +267,18 @@ function createFixture(options: Record<string, unknown> = {}) {
     layers,
     subscribed,
     dispatched,
+    permissionLists,
     set agents(value: any[]) {
       agents = value
     },
     set permissions(value: any[]) {
-      permissions = value
+      permissionLists.set(routeSessionID, value)
     },
     set forms(value: any[]) {
-      forms = value
+      formLists.set(routeSessionID, value)
+    },
+    set globalForms(value: any[]) {
+      globalForms = value
     },
     set queued(value: any[]) {
       queued = value
@@ -258,7 +290,7 @@ function createFixture(options: Record<string, unknown> = {}) {
       generate = value
     },
     get slotClaim() {
-      return slotClaim
+      return appSlotClaim
     },
     get slotDisposed() {
       return slotDisposed
@@ -270,10 +302,28 @@ function createFixture(options: Record<string, unknown> = {}) {
       sessionStatus = value
     },
     get mode() {
-      return mode
+      return keymapMode
     },
     set mode(value: string) {
-      mode = value
+      keymapMode = value
+    },
+    get promptMode() {
+      return promptMode
+    },
+    set promptMode(value: "normal" | "shell") {
+      promptMode = value
+    },
+    get routeSessionID() {
+      return routeSessionID
+    },
+    set routeSessionID(value: string) {
+      routeSessionID = value
+    },
+    get family() {
+      return familyIDs
+    },
+    set family(value: string[]) {
+      familyIDs = value
     },
     get focused() {
       return focused
@@ -292,8 +342,10 @@ function createFixture(options: Record<string, unknown> = {}) {
       for (const handler of keyHandlers.get(type) ?? []) handler(...args)
     },
     renderSlot() {
-      slotClaim.render({})
+      appSlotClaim.render({})
+      renderPromptFooter()
     },
+    renderPromptFooter,
   }
 }
 
@@ -385,20 +437,105 @@ test("Tab accepts in the replacement editor after session navigation", async () 
   const fixture = createFixture({ acceptKey: "tab" })
   const cleanup = await plugin.setup(fixture.context)
   fixture.renderSlot()
-  // The host resolves a layer's target when mounting the app slot.
-  const layer = fixture.layers[0]!()
-  const mountedTarget = layer.target?.()
-  const command = layer.commands.find((item: any) => item.bind === "tab")
+
+  fixture.fire("session.status", idleEvent)
+  await waitFor(() => fixture.editor.placeholder === ` [tab] ${SUGGESTION}`)
+  const previousEditor = fixture.editor
+
+  // Navigation replaces the whole session view: the route and its prompt
+  // footer are rebuilt, the old editor is destroyed, and a new editor takes
+  // focus. The app slot and its keymap layer stay mounted.
+  fixture.routeSessionID = "ses_next"
+  fixture.fire("tui.session.select", { sessionID: "ses_next" })
+  previousEditor.isDestroyed = true
 
   const sessionEditor = makeTextarea()
   fixture.focused = sessionEditor
-  fixture.fireRenderer("focused_editor", sessionEditor, fixture.editor)
-  fixture.fire("session.status", idleEvent)
+  fixture.fireRenderer("focused_editor", sessionEditor, previousEditor)
+  fixture.renderPromptFooter()
+  fixture.fire("session.status", { sessionID: "ses_next", status: { type: "idle" } })
   await waitFor(() => sessionEditor.placeholder === ` [tab] ${SUGGESTION}`)
 
-  if ((mountedTarget === undefined || mountedTarget === sessionEditor) && command.enabled()) command.run()
+  const command = acceptCommand(fixture)
+  expect(command.enabled()).toBe(true)
+  expect(command.run()).toBeUndefined()
   expect(sessionEditor.inserted).toEqual([SUGGESTION])
+  expect(previousEditor.inserted).toEqual([])
+
+  if (typeof cleanup === "function") await cleanup()
+})
+
+test("accept leaves a permission rejection textarea alone", async () => {
+  const fixture = createFixture()
+  const cleanup = await plugin.setup(fixture.context)
+  fixture.renderSlot()
+
+  fixture.fire("session.status", idleEvent)
+  await waitFor(() => fixture.editor.placeholder === MARKER)
+
+  // The permission view replaces the prompt. Its rejection reason is a
+  // multi-line textarea in base mode and takes focus.
+  const reject = makeTextarea()
+  fixture.focused = reject
+  fixture.permissions = [{ id: "perm_1" }]
+  fixture.fireRenderer("focused_editor", reject, fixture.editor)
+
+  expect(reject.placeholder).toBeUndefined()
+  const command = acceptCommand(fixture)
+  expect(command.enabled()).toBe(false)
+  expect(command.run()).toBe(false)
+  expect(reject.inserted).toEqual([])
+
+  // Resolving the permission and refocusing the prompt restores acceptance.
+  fixture.permissions = []
+  fixture.focused = fixture.editor
+  fixture.fireRenderer("focused_editor", fixture.editor, reject)
+  expect(fixture.editor.placeholder).toBe(MARKER)
+  expect(command.enabled()).toBe(true)
+  expect(command.run()).toBeUndefined()
+  expect(fixture.editor.inserted).toEqual([SUGGESTION])
+
+  if (typeof cleanup === "function") await cleanup()
+})
+
+test("a permission in a descendant session blocks accepting the root suggestion", async () => {
+  const fixture = createFixture()
+  const cleanup = await plugin.setup(fixture.context)
+  fixture.renderSlot()
+
+  fixture.fire("session.status", idleEvent)
+  await waitFor(() => fixture.editor.placeholder === MARKER)
+  const command = acceptCommand(fixture)
+  expect(command.enabled()).toBe(true)
+
+  fixture.family = ["ses_child"]
+  fixture.permissionLists.set("ses_child", [{ id: "perm_child" }])
+  expect(command.enabled()).toBe(false)
+  expect(command.run()).toBe(false)
   expect(fixture.editor.inserted).toEqual([])
+
+  fixture.permissionLists.clear()
+  expect(command.enabled()).toBe(true)
+
+  if (typeof cleanup === "function") await cleanup()
+})
+
+test("a global form dialog blocks accepting the suggestion", async () => {
+  const fixture = createFixture()
+  const cleanup = await plugin.setup(fixture.context)
+  fixture.renderSlot()
+
+  fixture.fire("session.status", idleEvent)
+  await waitFor(() => fixture.editor.placeholder === MARKER)
+  const command = acceptCommand(fixture)
+  expect(command.enabled()).toBe(true)
+
+  fixture.globalForms = [{ id: "form_global" }]
+  expect(command.enabled()).toBe(false)
+  expect(command.run()).toBe(false)
+
+  fixture.globalForms = []
+  expect(command.enabled()).toBe(true)
 
   if (typeof cleanup === "function") await cleanup()
 })
@@ -448,18 +585,18 @@ test("dialogs and queued messages block the call", async () => {
   if (typeof cleanup === "function") await cleanup()
 })
 
-test("shell mode does not block prediction; leaving it reveals the suggestion", async () => {
+test("shell prompt does not block prediction; leaving it reveals the suggestion", async () => {
   const fixture = createFixture()
   const cleanup = await plugin.setup(fixture.context)
   fixture.renderSlot()
 
-  fixture.mode = "shell"
+  fixture.promptMode = "shell"
   fixture.fire("session.status", idleEvent)
   await waitFor(() => fixture.sessionCreateCalls.length === 1)
   await sleep(20)
   expect(fixture.editor.placeholder).toBeUndefined()
 
-  fixture.mode = "base"
+  fixture.promptMode = "normal"
   fixture.fireRenderer("frame")
   expect(fixture.editor.placeholder).toBe(MARKER)
 
@@ -617,7 +754,7 @@ test("shell mode keeps the command placeholder and restores the suggestion after
   await waitFor(() => fixture.editor.placeholder === MARKER)
 
   // User presses `!` to enter shell mode; the prompt edits a command now
-  fixture.mode = "shell"
+  fixture.promptMode = "shell"
   fixture.editor.placeholder = 'Run a command… "git status"'
   fixture.fireRenderer("frame")
   expect(fixture.editor.placeholder).toBe('Run a command… "git status"')
@@ -628,7 +765,7 @@ test("shell mode keeps the command placeholder and restores the suggestion after
   expect(fixture.editor.inserted).toEqual([])
 
   // leaving shell mode restores the suggestion on the next frame
-  fixture.mode = "base"
+  fixture.promptMode = "normal"
   fixture.editor.placeholder = null
   fixture.fireRenderer("frame")
   expect(fixture.editor.placeholder).toBe(MARKER)
@@ -681,6 +818,39 @@ test("focus moving to a dialog preserves the suggestion; refocusing shows it", a
   fixture.focused = fixture.editor
   fixture.fireRenderer("focused_editor", fixture.editor, input)
   expect(fixture.editor.placeholder).toBe(MARKER)
+
+  if (typeof cleanup === "function") await cleanup()
+})
+
+test("a composer textarea outside base mode never receives the suggestion", async () => {
+  const fixture = createFixture()
+  const cleanup = await plugin.setup(fixture.context)
+  fixture.renderSlot()
+
+  fixture.fire("session.status", idleEvent)
+  await waitFor(() => fixture.editor.placeholder === MARKER)
+
+  // The composer is a multi-line textarea too, but its keymap mode is
+  // "composer": the placeholder and the accept key must stay out of it.
+  const composer = makeTextarea()
+  fixture.focused = composer
+  fixture.mode = "composer"
+  fixture.fireRenderer("focused_editor", composer, fixture.editor)
+  fixture.fireRenderer("frame")
+
+  expect(composer.placeholder).toBeUndefined()
+  const command = acceptCommand(fixture)
+  expect(command.enabled()).toBe(false)
+  expect(command.run()).toBe(false)
+  expect(composer.inserted).toEqual([])
+
+  // Closing the composer restores the marker on the prompt.
+  fixture.mode = "base"
+  fixture.focused = fixture.editor
+  fixture.editor.placeholder = null
+  fixture.fireRenderer("focused_editor", fixture.editor, composer)
+  expect(fixture.editor.placeholder).toBe(MARKER)
+  expect(command.enabled()).toBe(true)
 
   if (typeof cleanup === "function") await cleanup()
 })

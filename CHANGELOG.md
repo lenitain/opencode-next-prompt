@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Accepting now requires the same clean decision point as auto-submit: a pending permission (including one in a descendant session), a form (including a global one), a queued message, or a non-idle session leaves the accept key to the host. A suggestion can no longer be inserted into the permission rejection textarea or a form answer.
+- Shell mode is read from the `prompt.footer` slot input instead of the keymap mode. The suggestion no longer appears or accepts while the prompt edits a shell command.
+- The suggestion placeholder is restored instead of drawn when the decision point is blocked.
+
 ## [0.3.1] - 2026-11-20
 
 ### Added

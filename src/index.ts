@@ -3,7 +3,7 @@ import type { Context, KeymapLayer } from "@opencode/plugin/tui/context"
 import { createSuggestionStore } from "./state.ts"
 import { createPredictor } from "./predict.ts"
 import { createAutoSubmit, type AutoSubmitSuggestion } from "./auto-submit.ts"
-import { createPlaceholderController, isShellMode } from "./ui.ts"
+import { createPlaceholderController, createPromptMode } from "./ui.ts"
 import { asPromptTextarea } from "./editor.ts"
 import { normalizeOptions } from "./options.ts"
 import { NEXT_PROMPT_AGENT_IDS, resolvePredictionModel } from "./model.ts"
@@ -32,7 +32,15 @@ const opencodeNextPrompt = Plugin.define({
     let reportedModelIssue: string | undefined
     let reportedModelWarning: string | undefined
 
-    const placeholder = createPlaceholderController(context, store, () => currentSessionID(), options.acceptKey)
+    const promptMode = createPromptMode(context, () => currentSessionID())
+    const placeholder = createPlaceholderController({
+      context,
+      store,
+      sessionID: () => currentSessionID(),
+      acceptKey: options.acceptKey,
+      promptMode,
+      blocker: decisionPoint,
+    })
     const predictor = createPredictor(context.client, { timeoutMs: options.timeoutMs })
     const autoSubmit = options.autoSubmit
       ? createAutoSubmit({
@@ -60,11 +68,19 @@ const opencodeNextPrompt = Plugin.define({
      * A prediction is valid once the turn is over and no other action is
      * already decided. Typing, focus, and shell mode are visibility concerns,
      * not conversation state: they hide the suggestion, they never destroy it.
+     * The session view shows a child's own permission but a root's whole
+     * family, so the check mirrors that scope instead of one list.
      */
     function decisionPoint(sessionID: string): string | undefined {
       if (context.data.session.status(sessionID) !== "idle") return "session not idle"
-      if ((context.data.session.permission.list(sessionID)?.length ?? 0) > 0) return "permission pending"
-      if ((context.data.session.form.list(sessionID)?.length ?? 0) > 0) return "form pending"
+      const session = context.data.session.get(sessionID)
+      const members = session?.parentID
+        ? [sessionID]
+        : [...new Set([sessionID, ...context.data.session.family(sessionID)])]
+      if (members.some((id) => (context.data.session.permission.list(id)?.length ?? 0) > 0)) return "permission pending"
+      const location = session?.location ?? context.location
+      if ((context.data.session.form.list("global", location)?.length ?? 0) > 0) return "form pending"
+      if (members.some((id) => (context.data.session.form.list(id)?.length ?? 0) > 0)) return "form pending"
       if (context.data.session.pending.list(sessionID).length > 0) return "message queued"
       return undefined
     }
@@ -187,10 +203,21 @@ const opencodeNextPrompt = Plugin.define({
 
     // The app slot outlives individual prompt editors. Resolve the recipient when
     // the key is dispatched, since navigation can replace the focused editor.
+    // The same gate as auto-submit keeps a ready suggestion from writing into
+    // a permission/form textarea or a shell command.
     function suggestionToAccept() {
       const current = store.read()
       if (current.kind !== "ready" || current.sessionID !== currentSessionID()) return
       if (context.keymap.mode.current() !== "base") return
+      const blocker = decisionPoint(current.sessionID)
+      if (blocker) {
+        debug("accept skipped", blocker)
+        return
+      }
+      if (promptMode.isShell()) {
+        debug("accept skipped", "shell mode")
+        return
+      }
       const editor = focusedPrompt()
       if (editor?.plainText === "") return { editor, text: current.text }
     }
@@ -236,7 +263,7 @@ const opencodeNextPrompt = Plugin.define({
         debug("auto submit skipped", blocker)
         return
       }
-      if (isShellMode(context)) {
+      if (promptMode.isShell()) {
         debug("auto submit skipped", "shell mode")
         return
       }
@@ -397,6 +424,7 @@ const opencodeNextPrompt = Plugin.define({
       keyInput?.off("paste", onUserActivity)
       autoSubmit?.dispose()
       placeholder.dispose()
+      promptMode.dispose()
       disposeSlot()
       store.discard()
       void predictor.dispose()

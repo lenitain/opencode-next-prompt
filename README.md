@@ -24,7 +24,7 @@ Restart OpenCode afterwards. This is a TUI plugin, so it is loaded from `opencod
 
 After each reply, a suggested next message appears in gray at the input, prefixed with the accept key (**→** by default).
 
-- Press the accept key while the input is empty to fill it in. With text in the input, the key keeps its normal cursor behavior.
+- Press the accept key while the input is empty to fill it in. With text in the input, or while a dialog, queued message, or shell prompt is active, the key keeps its normal behavior.
 - The suggestion belongs to the turn: typing, opening a dialog, or switching to the shell prompt only hides it. It is dropped when a new turn starts, the conversation is reverted or compacted, or the session changes.
 - Accepting fills the input without consuming the suggestion — delete the accepted text and it comes back.
 - With [`autoSubmit`](#configuration) enabled, a ready suggestion is filled in and submitted like pressing Enter after `autoSubmitDelayMs` without keyboard activity. Any keypress or paste cancels it for that suggestion, and it never runs while the prompt is not focused, is non-empty, is in shell mode, or a dialog/queued message is present.

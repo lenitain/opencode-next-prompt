@@ -6,9 +6,27 @@ const ARROW_KEYS = {
     up: "↑",
     down: "↓",
 };
-/** Shell mode edits a command, not a message, so the suggestion stays hidden. */
-export function isShellMode(context) {
-    return context.keymap.mode.current() === "shell";
+/**
+ * Shell mode is a field inside the prompt component (`!` flips it), not a
+ * keymap mode: the keymap stays in `base`. The prompt footer slot publishes
+ * that field, so read the live input whenever a decision is made instead of
+ * caching a mode value at render time.
+ */
+export function createPromptMode(context, sessionID) {
+    let footer;
+    const dispose = context.ui.slot({
+        append: "prompt.footer",
+        render: (input) => {
+            footer = input;
+            return null;
+        },
+    });
+    return {
+        isShell() {
+            return footer !== undefined && footer.sessionID === sessionID() && footer.mode === "shell";
+        },
+        dispose,
+    };
 }
 function displayKey(key) {
     return ARROW_KEYS[key] ?? key;
@@ -21,6 +39,10 @@ function displayKey(key) {
  * memo (session switch, resize, shell change) — on every frame while a
  * suggestion is live. `sessionID()` answers which session the prompt edits.
  *
+ * A focused multipart textarea is not proof of the prompt: permission
+ * rejection and form answers are textareas in `base` mode too. `blocker`
+ * mirrors the host's pending dialogs so those editors are never written to.
+ *
  * The previous placeholder is saved before the first overwrite and restored
  * when the suggestion is discarded, so OpenCode's own hint is not lost.
  *
@@ -29,38 +51,53 @@ function displayKey(key) {
  * and the plugin's copy of solid is not the TUI's copy anyway, so side effects
  * here must not depend on it.
  */
-export function createPlaceholderController(context, store, sessionID, acceptKey) {
+export function createPlaceholderController(options) {
+    const { context, store, sessionID, acceptKey, promptMode, blocker } = options;
     const marker = ` [${displayKey(acceptKey)}] `;
     let savedPlaceholder;
     const isOurs = (value) => typeof value === "string" && value.startsWith(marker);
+    const restore = (editor) => {
+        if (!editor || !isOurs(editor.placeholder))
+            return;
+        editor.placeholder = savedPlaceholder ?? null;
+        savedPlaceholder = undefined;
+    };
     const apply = () => {
         const editor = asPromptTextarea(context.renderer.currentFocusedEditor);
         const current = store.read();
+        const session = sessionID();
         debug("apply", {
             kind: current.kind,
             want: current.kind === "ready" ? current.sessionID : undefined,
-            have: sessionID(),
+            have: session,
             editor: editor !== null,
         });
         if (!editor)
             return;
-        if (isShellMode(context))
-            return;
-        if (current.kind === "ready" && current.sessionID === sessionID()) {
-            if (!isOurs(editor.placeholder)) {
-                savedPlaceholder = typeof editor.placeholder === "string" ? editor.placeholder : null;
-            }
-            const desired = marker + current.text;
-            // Write only on real changes: the setter is idempotent, which is what
-            // lets the frame reconciler below settle after restoring our marker.
-            if (editor.placeholder !== desired)
-                editor.placeholder = desired;
+        if (current.kind !== "ready" || current.sessionID !== session) {
+            restore(editor);
             return;
         }
-        if (isOurs(editor.placeholder)) {
-            editor.placeholder = savedPlaceholder ?? null;
-            savedPlaceholder = undefined;
+        if (promptMode.isShell()) {
+            restore(editor);
+            return;
         }
+        if (context.keymap.mode.current() !== "base") {
+            restore(editor);
+            return;
+        }
+        if (blocker(current.sessionID)) {
+            restore(editor);
+            return;
+        }
+        if (!isOurs(editor.placeholder)) {
+            savedPlaceholder = typeof editor.placeholder === "string" ? editor.placeholder : null;
+        }
+        const desired = marker + current.text;
+        // Write only on real changes: the setter is idempotent, which is what
+        // lets the frame reconciler below settle after restoring our marker.
+        if (editor.placeholder !== desired)
+            editor.placeholder = desired;
     };
     // TUI overwrites trigger a render, so reconciling on the next frame
     // restores our marker within one paint; when idle there is nothing to
