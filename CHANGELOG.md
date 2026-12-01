@@ -7,11 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.2] - 2026-12-01
 
-### Fixed
+### What's Changed
 
-- Accepting now requires the same clean decision point as auto-submit: a pending permission (including one in a descendant session), a form (including a global one), a queued message, or a non-idle session leaves the accept key to the host. A suggestion can no longer be inserted into the permission rejection textarea or a form answer.
-- Shell mode is read from the `prompt.footer` slot input instead of the keymap mode. The suggestion no longer appears or accepts while the prompt edits a shell command.
-- The suggestion placeholder is restored instead of drawn when the decision point is blocked.
+- Fix suggestion acceptance after navigating into a session by @one-word in https://github.com/lenitain/opencode-next-prompt/pull/1
+- fix: keep accepting inside the live prompt by @lenitain in https://github.com/lenitain/opencode-next-prompt/commit/c67902ff
+
+### New Contributors
+
+- @one-word made the first contribution in https://github.com/lenitain/opencode-next-prompt/pull/1
+
+**Full Changelog**: https://github.com/lenitain/opencode-next-prompt/compare/v0.3.1...v0.3.2
 
 ## [0.3.1] - 2026-11-20
 
