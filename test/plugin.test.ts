@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Context } from "@opencode/plugin/tui/context"
 import plugin from "../src/index.ts"
-import { setDebugLogFile } from "../src/debug.ts"
+import { setDebugLogFile } from "../src/debug-node.ts"
 
 type Handler = (event: { type: string; data?: unknown }) => void
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))

@@ -1,7 +1,6 @@
 import { test, expect } from "bun:test"
 import type { AgentInfo, LocationRef, ModelInfo, ModelRef, ProviderInfo } from "@opencode/client"
-import type { Context } from "@opencode/plugin/tui/context"
-import { parseSpec, resolvePredictionModel } from "../src/model.ts"
+import { parseSpec, resolvePredictionModel, type ModelCatalog } from "../src/model.ts"
 
 const providers: ProviderInfo[] = [{ id: "acme" } as unknown as ProviderInfo]
 
@@ -27,24 +26,22 @@ const models: ModelInfo[] = [
   } as unknown as ModelInfo,
 ]
 
-function makeContext(
+function makeCatalog(
   input: {
     agents?: AgentInfo[]
     models?: ModelInfo[] | null
     providers?: ProviderInfo[] | null
   } = {},
-): Context {
+): ModelCatalog {
   const selectedModels = input.models === null ? undefined : (input.models ?? models)
   const selectedProviders = input.providers === null ? undefined : (input.providers ?? providers)
   return {
-    data: {
-      location: {
-        agent: { list: () => input.agents ?? [] },
-        model: { list: () => selectedModels },
-        provider: { list: () => selectedProviders },
-      },
+    location: {
+      agent: { list: () => input.agents ?? [] },
+      model: { list: () => selectedModels },
+      provider: { list: () => selectedProviders },
     },
-  } as unknown as Context
+  }
 }
 
 function resolve(input: {
@@ -59,7 +56,7 @@ function resolve(input: {
     spec: input.spec,
     variant: input.variant,
     sessionModel: input.sessionModel,
-    context: makeContext(input),
+    data: makeCatalog(input),
     location: { directory: "/tmp" } as unknown as LocationRef,
   })
 }

@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **OpenCode Desktop support**: a `./gui-experimental` bundle renders the suggestion as a composer pill, accepts it with the configured key or a click, and reuses the TUI's prediction, conversation, eligibility, and model-resolution logic. The desktop part is configured from `opencode.json(c)`; the terminal part still loads from `opencode.json(c)` or `cli.json`
+- **Shared debug sink**: `src/debug.ts` is platform-neutral, `src/debug-node.ts` keeps the TUI file log, and the desktop bundle falls back to the window console. Shared modules no longer import `node:fs`, so the GUI bundle builds without Node built-ins
+
+### Changed
+
+- **Model resolution**: `resolvePredictionModel` now takes the location-scoped model catalog (`Context.data` in the TUI, `ServerRef.data` in the desktop app) instead of the TUI context, so both clients share one implementation
+
+### Limitations
+
+- `autoSubmit` remains terminal-only; the desktop app has no public API to submit the prompt
+- The desktop app has no inline prompt placeholder, so the suggestion is a composer pill instead of gray input text
+
 ## [0.3.2] - 2026-12-01
 
 ### What's Changed

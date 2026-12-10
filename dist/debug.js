@@ -1,16 +1,16 @@
-import { appendFileSync, renameSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-/** Where debug output lands while running inside the real TUI. */
-export const DEBUG_LOG_FILE = join(tmpdir(), "opencode-next-prompt.log");
-const MAX_DEBUG_LOG_BYTES = 1_000_000;
-let logFile;
-/** Overrides the log destination (used by tests). */
-export function setDebugLogFile(file) {
-    logFile = file;
+let sink;
+/** Replaces the destination for debug lines; undefined restores the console. */
+export function setDebugSink(next) {
+    sink = next;
 }
-function targetFile() {
-    return logFile ?? process.env.NEXT_PROMPT_DEBUG_FILE ?? DEBUG_LOG_FILE;
+/** Whether debug logging is enabled by the environment or a test. */
+export function debugEnabled() {
+    const globalFlag = globalThis.NEXT_PROMPT_DEBUG;
+    if (globalFlag)
+        return true;
+    if (typeof process === "undefined")
+        return false;
+    return Boolean(process.env?.NEXT_PROMPT_DEBUG);
 }
 function stringify(extra) {
     if (extra === undefined)
@@ -24,32 +24,18 @@ function stringify(extra) {
         return String(extra);
     }
 }
-function rotateIfNeeded(file) {
-    try {
-        if (statSync(file).size > MAX_DEBUG_LOG_BYTES)
-            renameSync(file, `${file}.1`);
-    }
-    catch {
-        // Missing file or a filesystem without rename support: append anyway.
-    }
-}
-/**
- * Debug logging is off by default. Enable with `NEXT_PROMPT_DEBUG=1` (or the
- * globalThis flag used by tests).
- *
- * Output goes to a file: inside the TUI, console.error is captured by the
- * host and never reaches stderr, so a file is the only reliable channel.
- * The file rotates to `.1` once it exceeds 1 MB.
- */
 export function debug(message, extra) {
-    const flag = globalThis.NEXT_PROMPT_DEBUG || process.env.NEXT_PROMPT_DEBUG;
-    if (!flag)
+    if (!debugEnabled())
         return;
-    const file = targetFile();
     const detail = stringify(extra);
+    const line = `${new Date().toISOString()} ${message}${detail ? ` ${detail}` : ""}\n`;
     try {
-        rotateIfNeeded(file);
-        appendFileSync(file, `${new Date().toISOString()} ${message}${detail ? ` ${detail}` : ""}\n`);
+        if (sink) {
+            sink(line);
+            return;
+        }
+        // The TUI captures console output; the desktop keeps it in the window console.
+        console.debug(`[opencode-next-prompt] ${line.trimEnd()}`);
     }
     catch {
         // Never let diagnostics break the plugin.
