@@ -39,7 +39,9 @@ for (const file of files) {
     process.exit(1)
   }
   const outName = file.replace(/^src\//, "").replace(/\.tsx?$/, ".js")
-  const fixed = outputText.replace(/(from\s+["'])(\.\/[^"']+?)\.tsx?(["'])/g, "$1$2.js$3")
+  const fixed = outputText
+    .replace(/(from\s+["'])(\.\/[^"']+?)\.tsx?(["'])/g, "$1$2.js$3")
+    .replace(/(import\s+["'])(\.\/[^"']+?)\.tsx?(["'])/g, "$1$2.js$3")
   await writeFile(`${OUT}/${outName}`, fixed)
 }
 
@@ -61,7 +63,9 @@ for (const file of files) {
   const outName = file.replace(/^src\//, "").replace(/\.tsx?$/, ".js")
   const declaration = `${OUT}/${outName.replace(/\.js$/, ".d.ts")}`
   const source = await readFile(declaration, "utf8")
-  const fixed = source.replace(/(from\s+["'])(\.\/[^"']+?)\.tsx?(["'])/g, "$1$2.js$3")
+  const fixed = source
+    .replace(/(from\s+["'])(\.\/[^"']+?)\.tsx?(["'])/g, "$1$2.js$3")
+    .replace(/(import\s+["'])(\.\/[^"']+?)\.tsx?(["'])/g, "$1$2.js$3")
   await writeFile(declaration, fixed)
   console.log(`built ${OUT}/${outName}`)
 }

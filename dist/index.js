@@ -1,3 +1,4 @@
+import "./debug-node.js";
 import { Plugin } from "@opencode/plugin/tui";
 import { createSuggestionStore } from "./state.js";
 import { createPredictor } from "./predict.js";
@@ -148,7 +149,7 @@ const opencodeNextPrompt = Plugin.define({
                 spec: options.model,
                 variant: options.variant,
                 sessionModel: session?.model,
-                context,
+                data: context.data,
                 location,
             });
             if (resolution.issue) {

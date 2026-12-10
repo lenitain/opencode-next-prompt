@@ -8,7 +8,8 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
-    }
+    },
+    "./gui-experimental": "./dist/gui-experimental.cjs"
   },
   "files": [
     "dist",
@@ -17,13 +18,13 @@
     "LICENSE"
   ],
   "scripts": {
-    "compile": "bun tools/build.ts",
+    "compile": "bun tools/build.ts && vite build",
     "check": "tsc --noEmit",
-    "test": "bun test",
+    "test": "bun test --conditions=browser",
     "smoke": "bun tools/smoke.ts",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"tools/**/*.ts\"",
-    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"tools/**/*.ts\"",
-    "prepublishOnly": "bun run check && bun run format:check && bun test && bun run compile && bun run smoke"
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"tools/**/*.ts\" \"vite.config.ts\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"tools/**/*.ts\" \"vite.config.ts\"",
+    "prepublishOnly": "bun run check && bun run format:check && bun run test && bun run compile && bun run smoke"
   },
   "packageManager": "bun@1.4.4",
   "engines": {
@@ -50,19 +51,23 @@
     }
   },
   "devDependencies": {
-    "@opencode/client": "^2.1.4",
-    "@opencode/plugin": "^2.1.4",
+    "@opencode/client": "2.4.5",
+    "@opencode/plugin": "2.4.5",
     "@opentui/core": "^0.6.6",
     "@opentui/solid": "^0.6.6",
     "@types/bun": "^1.4.4",
     "@types/node": "^22.0.0",
     "prettier": "^3.9.10",
     "solid-js": "1.9.12",
-    "typescript": "^5.8.0"
+    "typescript": "^5.8.0",
+    "vite": "^7.3.7",
+    "vite-plugin-solid": "^2.11.10"
   },
   "keywords": [
     "opencode-plugin",
     "tui",
+    "desktop",
+    "gui",
     "suggestion",
     "prediction"
   ],

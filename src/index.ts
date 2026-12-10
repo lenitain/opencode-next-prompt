@@ -1,3 +1,4 @@
+import "./debug-node.ts"
 import { Plugin } from "@opencode/plugin/tui"
 import type { Context, KeymapLayer } from "@opencode/plugin/tui/context"
 import { createSuggestionStore } from "./state.ts"
@@ -161,7 +162,7 @@ const opencodeNextPrompt = Plugin.define({
         spec: options.model,
         variant: options.variant,
         sessionModel: session?.model,
-        context,
+        data: context.data,
         location,
       })
       if (resolution.issue) {

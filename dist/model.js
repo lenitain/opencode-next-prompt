@@ -8,9 +8,9 @@ const VARIANT_ORDER = ["none", "minimal", "min", "low", "medium", "high", "xhigh
  * breaking predictions.
  */
 export function resolvePredictionModel(input) {
-    const models = input.context.data.location.model.list(input.location);
-    const providers = input.context.data.location.provider.list(input.location);
-    const agents = input.context.data.location.agent?.list(input.location) ?? [];
+    const models = input.data.location.model.list(input.location);
+    const providers = input.data.location.provider.list(input.location);
+    const agents = input.data.location.agent?.list(input.location) ?? [];
     const variantDisabled = input.variant === "default";
     const configuredVariant = variantDisabled ? undefined : input.variant;
     if (input.spec) {

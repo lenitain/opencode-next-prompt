@@ -19,4 +19,9 @@ if (typeof entry.default?.setup !== "function") {
   throw new Error("tui.js does not re-export the built plugin")
 }
 
+const guiBundle = await Bun.file(new URL("../dist/gui-experimental.cjs", import.meta.url)).text()
+if (!guiBundle.includes("exports.default")) {
+  throw new Error("dist/gui-experimental.cjs does not export the plugin definition")
+}
+
 console.log("dist smoke ok")
