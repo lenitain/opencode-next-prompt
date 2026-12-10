@@ -223,8 +223,9 @@ export function createGuiController(ctx: Context, options: Options): GuiControll
     if (current.kind !== "ready" || current.sessionID !== input.session.key) return
     const session = routed()
     if (!session || session.key !== input.session.key) return
-    if (input.screen.composer.text() !== "") return
-    if (decisionPoint(input.session)) return
+    const currentScreen = screen()
+    if (!currentScreen || currentScreen.composer.text() !== "") return
+    if (decisionPoint(session)) return
 
     return {
       label: `${acceptHint()} ${current.text}`,
