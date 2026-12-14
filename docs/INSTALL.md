@@ -2,7 +2,7 @@
 
 This guide owns installation and operation. Architecture and host field schemas are outside its scope; see [Design](DESIGN.md) and [Protocol](PROTOCOL.md).
 
-These instructions describe the current checkout. The published `0.3.2` npm package is terminal-only and supports OpenCode 2.1.4 or later; the desktop steps below apply to the unreleased desktop half in this checkout.
+These instructions describe `0.4.0`, which ships the terminal and desktop halves.
 
 ## Requirements
 

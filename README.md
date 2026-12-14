@@ -8,9 +8,9 @@ The terminal half writes the suggestion into the prompt placeholder. The desktop
 
 ## Status
 
-`0.3.2` is the latest published release and contains the terminal half. The desktop half in this checkout is unreleased and ships in the next version.
+`0.4.0` is the latest published release and contains both the terminal and desktop halves.
 
-The current checkout requires OpenCode 2.5.1 or later for the terminal half, and the Rune desktop with the Psychoscript GUI contract 1.21 or later for the desktop half. The published 0.3.2 terminal build supports OpenCode 2.1.4 or later. Older releases and the Electron desktop are not supported.
+It requires OpenCode 2.5.1 or later for the terminal half, and the Rune desktop with the Psychoscript GUI contract 1.21 or later for the desktop half. Older releases and the Electron desktop are not supported.
 
 ## Install
 
@@ -36,7 +36,7 @@ Each suggestion is one extra model call that sends the recent conversation to th
 - [Install and operate](https://github.com/lenitain/opencode-next-prompt/blob/main/docs/INSTALL.md): install, desktop loading, configuration, verification, upgrade, uninstall, and troubleshooting.
 - [Design](https://github.com/lenitain/opencode-next-prompt/blob/main/docs/DESIGN.md): terms, state machine, context construction, model resolution, rendering, and failure mapping.
 - [Protocol](https://github.com/lenitain/opencode-next-prompt/blob/main/docs/PROTOCOL.md): host events, slots, HTTP calls, manifest fields, prompt format, and the option schema.
-- [Changelog](https://github.com/lenitain/opencode-next-prompt/blob/main/docs/CHANGELOG.md): released versions and the unreleased desktop work.
+- [Changelog](https://github.com/lenitain/opencode-next-prompt/blob/main/docs/CHANGELOG.md): released versions.
 - [Contributing](https://github.com/lenitain/opencode-next-prompt/blob/main/docs/CONTRIBUTING.md): setup, commands, generated files, host coupling, and release.
 
 ## License

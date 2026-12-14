@@ -4,9 +4,9 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-`0.3.2` is the latest published release. The desktop work under Unreleased is present in this checkout and has not been published.
+`0.4.0` is the latest published release and ships both the terminal and desktop halves.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-14
 
 ### Added
 

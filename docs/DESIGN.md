@@ -188,7 +188,7 @@ The terminal half depends on host behavior that is not a stable public slot cont
 
 ## Roadmap
 
-Ship the desktop half in the next release. Add desktop auto-submit if the composer API exposes a submit action. Replace the structural placeholder adapter if the host adds an inline hint slot. Keep the supported OpenCode floor at the latest host the plugin is tested against rather than adding branches for older plugin APIs.
+Add desktop auto-submit if the composer API exposes a submit action. Replace the structural placeholder adapter if the host adds an inline hint slot. Keep the supported OpenCode floor at the latest host the plugin is tested against rather than adding branches for older plugin APIs.
 
 ## References
 

@@ -4,7 +4,7 @@ This document owns host interfaces, request shapes, and field schemas. User beha
 
 opencode-next-prompt runs inside the OpenCode terminal process or the Rune desktop plugin runtime. It opens no socket, defines no framing, and performs no handshake.
 
-`0.3.2` is the latest published release; the npm package is terminal-only and declares OpenCode 2.1.4 or later. The desktop half and the 2.5.1 floor described here are unreleased changes in this checkout. Mechanism and user behavior live in [Design](DESIGN.md) and [User guide](SPEC.md).
+`0.4.0` is the latest published release; the package declares OpenCode 2.5.1 or later and ships both halves described here. Mechanism and user behavior live in [Design](DESIGN.md) and [User guide](SPEC.md).
 
 ## Plugin parts
 
@@ -107,7 +107,7 @@ The request is raced against `options.timeoutMs`; the timeout aborts the control
 | --- | --- |
 | `id` | `opencode-next-prompt` |
 | `name` | `Next Prompt` |
-| `version` | Injected from `package.json` (currently `0.3.2`). |
+| `version` | Injected from `package.json` (currently `0.4.0`). |
 | `description` | `Predicts your next message and offers it at the composer.` |
 | `contract` | `1.21` |
 | `entry` | `gui/index.js` |
