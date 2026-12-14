@@ -80,25 +80,9 @@ The desktop half depends on contract 1.21, `server-write`, the window services l
 
 Changing a shared module requires checking both host adapters. A change to the prompt, store, or model resolver that only runs in tests is not enough.
 
-## GUI types
-
-`types/gui/` is a vendored copy of the upstream `packages/desktop/plugins` declarations. Refresh it with:
-
-```sh
-bun run sync:gui-types
-```
-
-The script defaults to `../upstream/opencode/packages/desktop/plugins` and accepts `OPENCODE_GUI_TYPES` as the directory of an OpenCode checkout. The published `@opencode/plugin` does not ship these declarations yet; the copy exists for type checking and editor support and is excluded from the package.
-
 ## Release
 
-1. Bump `package.json` and add the release section to `docs/CHANGELOG.md`; move the desktop work out of Unreleased when it ships.
-2. Run `bun run check:language && bun run check && bun run format:check && bun run test && bun run compile && bun run smoke`.
-3. Commit the regenerated `dist/` and `gui/` with the source and docs.
-4. Tag `vX.X.X`.
-5. Run `npm publish`.
-
-The desktop manifest's version is injected from `package.json` by `tools/build-gui.ts`; `tools/smoke.ts` rejects a version mismatch. `npm pack --dry-run` lists the published files. The npm package includes `dist`, `gui`, `tui.js`, `README.md`, and `LICENSE`; `docs/` and the vendored `types/gui/` declarations are repository-only.
+Releasing is the repository author's task. Contributors must not edit `docs/CHANGELOG.md` and must not create, move, delete, or push tags.
 
 ## CI
 
@@ -106,4 +90,4 @@ The workflow runs `bun install --frozen-lockfile`, `bun run check:language`, `bu
 
 ## Documentation
 
-README is the product entry. `docs/SPEC.md` owns user-visible behavior, `docs/INSTALL.md` owns procedures, `docs/DESIGN.md` owns architecture, `docs/PROTOCOL.md` owns host interfaces and field schemas, and `docs/CHANGELOG.md` owns version history. Put a fact in one home and link to it from the others. When changing behavior, update the owning document and the tests together.
+README is the product entry. `docs/SPEC.md` owns user-visible behavior, `docs/INSTALL.md` owns procedures, `docs/DESIGN.md` owns architecture, `docs/PROTOCOL.md` owns host interfaces and field schemas, and `docs/CHANGELOG.md` owns version history and is updated only in the [release](#release) step. Put a fact in one home and link to it from the others. When changing behavior, update the owning document and the tests together.
