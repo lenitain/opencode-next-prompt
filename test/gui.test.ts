@@ -1,20 +1,11 @@
 import { afterEach, expect, test } from "bun:test"
-import { createRoot, createSignal, type Accessor } from "solid-js"
-import {
-  Command,
-  ComposerPill,
-  type ComposerPillProps,
-  type Context,
-  type MountedSession,
-  type SessionScreen,
-} from "@opencode/plugin/gui"
+import type { SessionMessageInfo } from "@opencode/client"
 import { createGuiController, type GuiController } from "../src/gui/controller.ts"
-import gui from "../src/gui/index.ts"
-import { DEFAULT_OPTIONS } from "../src/options.ts"
+import { DEFAULT_OPTIONS, type Options } from "../src/options.ts"
 
-const SESSION_ID = "ses_gui"
-const SESSION_KEY = `sidecar\n${SESSION_ID}`
 const SUGGESTION = "跑一下测试确认修复"
+const sessionID = "ses_gui"
+const serverID = "sidecar"
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -26,254 +17,341 @@ async function waitFor(predicate: () => boolean, timeoutMs = 1_500): Promise<voi
   }
 }
 
-type Handler = (event: { type: string; data: any }) => void
+type Handler<Args extends unknown[]> = (...args: Args) => void
 
-function createFixture() {
-  const [current, setCurrent] = createSignal<MountedSession | undefined>(undefined)
-  const [text, setText] = createSignal("")
-  let focused = false
-  let status: "idle" | "running" = "idle"
-  let permissions: any[] = []
-  let forms: any[] = []
-  let queued: any[] = []
-  const handlers = new Map<string, Set<Handler>>()
-  const toasts: any[] = []
-  const added: Array<{ registry: unknown; item: any }> = []
-  const generateCalls: any[] = []
-
-  const composer = {
-    text: () => text(),
-    insert(value: string) {
-      setText((previous) => previous + value)
-    },
-    focus() {
-      focused = true
-    },
-    focused: () => focused,
-  }
-
-  const screen = { composer } as unknown as SessionScreen
-
-  const info = {
-    id: SESSION_ID,
-    location: { directory: "/tmp/gui" },
-    model: { providerID: "acme", id: "fast" },
-  }
-
-  const data = {
-    on(type: string, handler: Handler) {
-      const set = handlers.get(type) ?? new Set<Handler>()
-      set.add(handler)
-      handlers.set(type, set)
-      return () => set.delete(handler)
-    },
-    session: {
-      status: () => status,
-      get: () => info,
-      family: () => [],
-      message: {
-        list: () => [
-          { id: "msg_u1", type: "user", text: "修复登录问题" },
-          {
-            id: "msg_a1",
-            type: "assistant",
-            content: [{ type: "text", text: "已经修好了，原因是时区判断写反了。" }],
-          },
-        ],
-        sync: async () => {},
-      },
-      permission: { list: () => permissions },
-      form: { list: () => forms },
-      pending: { list: () => queued },
-    },
-    location: {
-      agent: { list: () => [] },
-      model: { list: () => [{ id: "fast", providerID: "acme", variants: [{ id: "low" }] }] },
-      provider: { list: () => [{ id: "acme" }] },
-    },
-  }
-
-  const client = {
-    session: {
-      create: async () => ({ id: "ses_helper" }),
-      generate: async (input: any) => {
-        generateCalls.push(input)
-        return { text: SUGGESTION }
-      },
-      remove: async () => {},
-    },
-  }
-
-  const session = {
-    key: SESSION_KEY,
-    id: SESSION_ID,
-    tab: "tab",
-    pending: false,
-    server: { id: "sidecar", data, client },
-    location: { directory: "/tmp/gui" },
-    visit: {},
-    directory: "/tmp/gui",
-    local: true,
-    background: [],
-  } as unknown as MountedSession
-
-  const ctx = {
-    options: {},
-    id: "opencode-next-prompt",
-    sessions: { current },
-    screen: { current: () => screen },
-    keybinds: { keybind: () => [] },
-    toast: {
-      show(options: any) {
-        toasts.push(options)
-        return { dismiss() {} }
-      },
-    },
-    add(registry: unknown, item: any) {
-      added.push({ registry, item })
-      return () => {}
-    },
-    t: (key: string) => key,
-  } as unknown as Context
-
-  const emit = (type: string, event: { type: string; data: any }) => {
-    for (const handler of handlers.get(type) ?? []) handler(event)
-  }
-
+function signal<Args extends unknown[] = []>() {
+  let version = 0
+  const handlers = new Set<Handler<Args>>()
   return {
-    session,
-    screen,
-    ctx,
-    setCurrent,
-    setText,
-    text: text as Accessor<string>,
-    setStatus: (next: "idle" | "running") => {
-      status = next
+    Connect(handler: Handler<Args>) {
+      handlers.add(handler)
+      return {
+        Connected: true,
+        Disconnect() {
+          handlers.delete(handler)
+        },
+      }
     },
-    setPermissions: (next: any[]) => {
-      permissions = next
+    Once(handler: Handler<Args>) {
+      const wrapped: Handler<Args> = (...args) => {
+        handlers.delete(wrapped)
+        handler(...args)
+      }
+      handlers.add(wrapped)
+      return { Connected: true, Disconnect: () => handlers.delete(wrapped) }
     },
-    setForms: (next: any[]) => {
-      forms = next
+    Wait() {
+      return new Promise<unknown>((resolve) => {
+        const wrapped: Handler<Args> = (...args) => {
+          handlers.delete(wrapped)
+          resolve(args.length <= 1 ? args[0] : args)
+        }
+        handlers.add(wrapped)
+      })
     },
-    setQueued: (next: any[]) => {
-      queued = next
+    Fire(...args: Args) {
+      version += 1
+      for (const handler of [...handlers]) handler(...args)
     },
-    emit,
-    toasts,
-    added,
-    generateCalls,
+    Version() {
+      return version
+    },
   }
 }
 
-let disposeRoot: (() => void) | undefined
+function createFixture(input: { messages?: SessionMessageInfo[]; agents?: unknown[]; model?: string } = {}) {
+  const routedChanged = signal<[Session | undefined]>()
+  const changed = signal<[Session]>()
+  const events = signal<[ServerEvent]>()
+  const disposing = signal<[DisposeReason]>()
+  const textChanged = signal<[string]>()
+  const focusChanged = signal<[boolean]>()
+  const calls: Array<{ method: string; path: string; body?: unknown; options?: ServerRequestOptions }> = []
+  const toasts: ToastSpec[] = []
+  let command: CommandSpec | undefined
+
+  let session = {
+    id: sessionID,
+    serverId: serverID,
+    directory: "/tmp/gui",
+    title: "GUI",
+    busy: false,
+    version: 1,
+    messagesVersion: 1,
+    cost: 0,
+    status: "idle",
+    providerId: "acme",
+    modelId: "fast",
+  } as unknown as Session
+
+  let text = ""
+  let focused = false
+  let ghost: string | undefined
+
+  const messages =
+    input.messages ??
+    ([
+      {
+        id: "msg_a1",
+        type: "assistant",
+        content: [{ type: "text", text: "已经修好了，原因是时区判断写反了。" }],
+      },
+      { id: "msg_u1", type: "user", text: "修复登录问题" },
+    ] as unknown as SessionMessageInfo[])
+
+  const composer = {
+    Active: () => true,
+    Text: () => text,
+    SetText(value: string) {
+      text = value
+      textChanged.Fire(value)
+    },
+    InsertText(value: string) {
+      text += value
+      textChanged.Fire(text)
+    },
+    Focus() {
+      focused = true
+      focusChanged.Fire(true)
+    },
+    Focused: () => focused,
+    SetGhostText(value?: string) {
+      ghost = value
+    },
+    ClearGhostText() {
+      ghost = undefined
+    },
+    TextChanged: textChanged,
+    FocusChanged: focusChanged,
+  }
+
+  const sessions = {
+    Routed: () => session,
+    Get: (id: string) => (id === session.id ? session : null),
+    List: () => [session],
+    Open: () => [],
+    Changed: changed,
+    RoutedChanged: routedChanged,
+  }
+
+  const server = {
+    RequestAsync: async (
+      method: string,
+      path: string,
+      body?: unknown,
+      options?: ServerRequestOptions,
+    ): Promise<ServerResponse> => {
+      calls.push({ method, path, body, options })
+      if (method === "GET" && path.includes("/message")) {
+        return { ok: true, status: 200, json: { data: messages, cursor: {} }, text: "" }
+      }
+      if (method === "GET" && path === "/api/model") {
+        const model = (id: string) => ({
+          id,
+          modelID: id,
+          providerID: "acme",
+          name: id,
+          variants: [{ id: "low" }, { id: "high" }],
+          capabilities: {},
+          time: { released: 0 },
+          cost: [],
+          status: "active",
+          enabled: true,
+          limit: { context: 1, output: 1 },
+        })
+        return {
+          ok: true,
+          status: 200,
+          json: { location: { directory: "/tmp/gui" }, data: [model("fast"), model("slow")] },
+          text: "",
+        }
+      }
+      if (method === "GET" && path === "/api/agent") {
+        return {
+          ok: true,
+          status: 200,
+          json: { location: { directory: "/tmp/gui" }, data: input.agents ?? [] },
+          text: "",
+        }
+      }
+      if (method === "POST" && path === "/api/session") {
+        return { ok: true, status: 200, json: { data: { id: "ses_helper" } }, text: "" }
+      }
+      if (method === "POST" && path.endsWith("/generate")) {
+        return { ok: true, status: 200, json: { data: { text: SUGGESTION } }, text: "" }
+      }
+      if (method === "DELETE") return { ok: true, status: 204, json: undefined, text: "" }
+      return { ok: false, status: 500, json: undefined, text: "unexpected request" }
+    },
+    EncodeUri: (value: string) => encodeURIComponent(value),
+    OnEvent: () => events,
+  }
+
+  const services: Record<string, unknown> = {
+    Sessions: sessions,
+    Server: server,
+    Composer: composer,
+    Toast: {
+      Show(spec: ToastSpec) {
+        toasts.push(spec)
+        return { Dismiss() {} }
+      },
+      Info(title: string, description?: string) {
+        toasts.push({ title, description, variant: "default" })
+        return { Dismiss() {} }
+      },
+      Success(title: string, description?: string) {
+        toasts.push({ title, description, variant: "success" })
+        return { Dismiss() {} }
+      },
+      Error(title: string, description?: string) {
+        toasts.push({ title, description, variant: "error" })
+        return { Dismiss() {} }
+      },
+    },
+    Commands: { Keybind: () => "right", Run: () => true },
+    I18n: { T: (key: string) => key },
+  }
+
+  const ctx = {
+    id: "opencode-next-prompt",
+    options: {},
+    CreateSignal: () => signal(),
+    GetService: (name: string) => services[name],
+    AddCommand: (spec: CommandSpec) => {
+      command = spec
+      return { Withdraw() {}, Refresh() {} }
+    },
+    Disposing: disposing,
+  } as unknown as WindowContext
+
+  return {
+    ctx,
+    composer,
+    sessions,
+    server,
+    toasts,
+    calls,
+    events,
+    routedChanged,
+    changed,
+    disposing,
+    command: () => command,
+    ghost: () => ghost,
+    text: () => text,
+    setText: (value: string) => composer.SetText(value),
+    setFocused: (value: boolean) => {
+      focused = value
+      focusChanged.Fire(value)
+    },
+    setSession: (next: Session) => {
+      session = next
+    },
+    session: () => session,
+    setRouted: (next: Session | undefined) => {
+      session = next as Session
+      routedChanged.Fire(next)
+    },
+    fireChanged: () => changed.Fire(session),
+    fireEvent: (type: string, data: unknown) =>
+      events.Fire({ type, data, serverId: serverID, directory: "/tmp/gui" } as ServerEvent),
+  }
+}
+
 let controller: GuiController | undefined
 
 afterEach(() => {
-  disposeRoot?.()
-  disposeRoot = undefined
+  controller?.dispose()
   controller = undefined
 })
 
-test("a GUI suggestion appears as a pill and fills the composer", async () => {
+function start(fixture: ReturnType<typeof createFixture>, options: Partial<Options> = {}) {
+  controller = createGuiController(fixture.ctx, { ...DEFAULT_OPTIONS, autoSubmit: false, ...options })
+  return controller
+}
+
+test("a ready suggestion becomes composer ghost text and accepts into the composer", async () => {
   const fixture = createFixture()
-  fixture.setCurrent(fixture.session)
+  const controller = start(fixture)
+  fixture.fireChanged()
 
-  createRoot((dispose) => {
-    disposeRoot = dispose
-    controller = createGuiController(fixture.ctx, { ...DEFAULT_OPTIONS, autoSubmit: false })
-  })
+  await waitFor(() => controller.state().kind === "ready")
+  expect(controller.state()).toMatchObject({ kind: "ready", sessionID: `${serverID}\n${sessionID}`, text: SUGGESTION })
+  expect(fixture.ghost()).toBe(`→ ${SUGGESTION}`)
+  const enabled = fixture.command()?.enabled
+  expect(typeof enabled === "function" ? enabled() : enabled).toBe(true)
 
-  fixture.emit("session.status", { type: "session.status", data: { sessionID: SESSION_ID, status: { type: "idle" } } })
-  await waitFor(() => controller?.state().kind === "ready")
-  expect(controller?.state()).toMatchObject({ kind: "ready", sessionID: SESSION_KEY, text: SUGGESTION })
-
-  const input = { session: fixture.session, screen: fixture.screen } as ComposerPillProps
-  const view = controller?.view(input)
-  expect(view?.label).toBe(`→ ${SUGGESTION}`)
-  expect(view?.title).toBe(SUGGESTION)
-
-  expect(controller?.accept(false)).toBe(true)
+  expect(controller.accept(false)).toBe(true)
   expect(fixture.text()).toBe(SUGGESTION)
+  expect(fixture.composer.Focused()).toBe(true)
+  expect(fixture.ghost()).toBeUndefined()
 
-  // Accepting does not consume the suggestion: deleting the text shows it again.
+  // The suggestion stays ready: clearing the composer shows it again.
   fixture.setText("")
-  expect(controller?.view(input)?.label).toBe(`→ ${SUGGESTION}`)
+  expect(fixture.ghost()).toBe(`→ ${SUGGESTION}`)
+  expect(controller.state().kind).toBe("ready")
 })
 
-test("a pending dialog, queued message, or draft hides the pill", async () => {
+test("the prediction runs in a helper session that is removed afterwards", async () => {
   const fixture = createFixture()
-  fixture.setCurrent(fixture.session)
+  const controller = start(fixture)
+  fixture.fireChanged()
+  await waitFor(() => controller.state().kind === "ready")
 
-  createRoot((dispose) => {
-    disposeRoot = dispose
-    controller = createGuiController(fixture.ctx, { ...DEFAULT_OPTIONS, autoSubmit: false })
+  const create = fixture.calls.find((call) => call.method === "POST" && call.path === "/api/session")
+  expect(create?.body).toMatchObject({
+    parentID: sessionID,
+    title: "next-prompt-suggestion",
+    model: { providerID: "acme", id: "fast", variant: "low" },
+    permissions: [{ action: "*", resource: "*", effect: "deny" }],
   })
+  const generate = fixture.calls.find((call) => call.method === "POST" && call.path.endsWith("/generate"))
+  expect(generate?.path).toBe("/api/session/ses_helper/generate")
+  expect(generate?.body).toMatchObject({ prompt: expect.stringContaining("已经修好了") })
+  expect(fixture.calls.some((call) => call.method === "DELETE" && call.path === "/api/session/ses_helper")).toBe(true)
+})
 
-  fixture.emit("session.status", { type: "session.status", data: { sessionID: SESSION_ID, status: { type: "idle" } } })
-  await waitFor(() => controller?.state().kind === "ready")
-
-  const input = { session: fixture.session, screen: fixture.screen } as ComposerPillProps
-  expect(controller?.view(input)).toBeDefined()
-
-  fixture.setPermissions([{ id: "permission" }])
-  expect(controller?.view(input)).toBeUndefined()
-  fixture.setPermissions([])
-
-  fixture.setForms([{ id: "form" }])
-  expect(controller?.view(input)).toBeUndefined()
-  fixture.setForms([])
-
-  fixture.setQueued([{ id: "message" }])
-  expect(controller?.view(input)).toBeUndefined()
-  fixture.setQueued([])
+test("typing hides the suggestion, clearing shows it again", async () => {
+  const fixture = createFixture()
+  const controller = start(fixture)
+  fixture.fireChanged()
+  await waitFor(() => controller.state().kind === "ready")
 
   fixture.setText("typing")
-  expect(controller?.view(input)).toBeUndefined()
+  expect(fixture.ghost()).toBeUndefined()
+  expect(controller.state().kind).toBe("ready")
+
+  fixture.setText("")
+  expect(fixture.ghost()).toBe(`→ ${SUGGESTION}`)
 })
 
-test("switching sessions discards the suggestion", async () => {
+test("a busy session, a pending dialog, or another route hides the suggestion", async () => {
   const fixture = createFixture()
-  fixture.setCurrent(fixture.session)
+  const controller = start(fixture)
+  fixture.fireChanged()
+  await waitFor(() => controller.state().kind === "ready")
 
-  createRoot((dispose) => {
-    disposeRoot = dispose
-    controller = createGuiController(fixture.ctx, { ...DEFAULT_OPTIONS, autoSubmit: false })
-  })
+  fixture.setSession({ ...fixture.session(), status: "waiting-permission" } as Session)
+  fixture.fireChanged()
+  expect(fixture.ghost()).toBeUndefined()
+  expect(controller.state().kind).toBe("idle")
 
-  fixture.emit("session.status", { type: "session.status", data: { sessionID: SESSION_ID, status: { type: "idle" } } })
-  await waitFor(() => controller?.state().kind === "ready")
+  fixture.setSession({ ...fixture.session(), status: "idle" } as Session)
+  fixture.fireChanged()
+  await waitFor(() => controller.state().kind === "ready")
 
-  fixture.setCurrent(undefined)
-  await sleep(0)
-  expect(controller?.state().kind).toBe("idle")
+  fixture.setRouted(undefined)
+  expect(controller.state().kind).toBe("idle")
+  expect(fixture.ghost()).toBeUndefined()
 })
 
-test("the desktop entry registers the accept command and the composer pill", async () => {
+test("an unknown configured model is reported and no helper session is created", async () => {
   const fixture = createFixture()
-  fixture.setCurrent(fixture.session)
+  const controller = start(fixture, { model: "acme/missing" })
+  fixture.fireChanged()
+  await waitFor(() => fixture.toasts.some((toast) => toast.variant === "error"))
 
-  createRoot((dispose) => {
-    disposeRoot = dispose
-    gui.setup?.(fixture.ctx as any)
-  })
-
-  fixture.emit("session.status", { type: "session.status", data: { sessionID: SESSION_ID, status: { type: "idle" } } })
-  await waitFor(() => {
-    const entry = fixture.added.find((item) => item.registry === Command)
-    const command = typeof entry?.item === "function" ? entry.item() : entry?.item
-    return command?.enabled === true
-  })
-
-  const commandEntry = fixture.added.find((item) => item.registry === Command)
-  const command = typeof commandEntry?.item === "function" ? commandEntry.item() : commandEntry?.item
-  expect(command).toMatchObject({ id: "accept", bind: "right", editable: true, enabled: true })
-
-  const pillEntry = fixture.added.find((item) => item.registry === ComposerPill)
-  const view = pillEntry?.item.show({ session: fixture.session, screen: fixture.screen } as ComposerPillProps)
-  expect(view?.label).toBe(`→ ${SUGGESTION}`)
-
-  fixture.screen.composer.focus()
-  expect(command.run()).toBeUndefined()
-  expect(fixture.text()).toBe(SUGGESTION)
+  expect(fixture.toasts.some((toast) => toast.description?.includes("missing"))).toBe(true)
+  expect(fixture.calls.some((call) => call.method === "POST" && call.path === "/api/session")).toBe(false)
+  expect(controller.state().kind).toBe("idle")
 })

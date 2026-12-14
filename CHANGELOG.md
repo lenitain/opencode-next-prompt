@@ -9,17 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **OpenCode Desktop support**: a `./gui-experimental` bundle renders the suggestion as a composer pill, accepts it with the configured key or a click, and reuses the TUI's prediction, conversation, eligibility, and model-resolution logic. The desktop part is configured from `opencode.json(c)`; the terminal part still loads from `opencode.json(c)` or `cli.json`
-- **Shared debug sink**: `src/debug.ts` is platform-neutral, `src/debug-node.ts` keeps the TUI file log, and the desktop bundle falls back to the window console. Shared modules no longer import `node:fs`, so the GUI bundle builds without Node built-ins
+- **Desktop support on OpenCode's Psychoscript GUI contract**: a `gui/plugin.toml` window half renders the suggestion as inline composer ghost text and registers the `accept` command; predictions run over the desktop server connection in a disposable, tool-denied helper session. The manifest targets contract 1.21 and declares `server-write`
+- **Shared prediction core**: the terminal and desktop halves use the same conversation builder, turn key, suggestion store, options, and model chain. The desktop reads the model catalog, agents, sessions and composer through the app's services
+- **Shared debug sink**: `src/debug.ts` is platform-neutral, `src/debug-node.ts` installs the terminal file log, and the desktop half falls back to `console.debug`
 
 ### Changed
 
-- **Model resolution**: `resolvePredictionModel` now takes the location-scoped model catalog (`Context.data` in the TUI, `ServerRef.data` in the desktop app) instead of the TUI context, so both clients share one implementation
+- **Dependencies**: uses the versions the latest OpenCode host provides — `@opencode/client` and `@opencode/plugin` 2.5.1, `@opentui/core` and `@opentui/solid` 0.9.13, `solid-js` 1.9.17, TypeScript 6.0.3. Vite and `vite-plugin-solid` are gone; the desktop half is compiled to CommonJS by `tsc`
+- **Desktop UI**: inline ghost text replaces the composer pill; the accept command is listed in the command palette and **Settings > Shortcuts**
+- **Model resolution**: the desktop reads `/api/model`, `/api/agent`, and the routed `Session`, then uses the same `resolvePredictionModel` as the terminal, so `options.model`, the `next-prompt` agent, the `title` agent, the session model, and variant selection resolve on both clients
+
+### Removed
+
+- **Electron desktop support**: the old `./gui-experimental` CommonJS bundle and its `@opencode/plugin/gui` SDK usage. OpenCode 2.4.x–2.5.x Electron desktops no longer load the desktop half
 
 ### Limitations
 
-- `autoSubmit` remains terminal-only; the desktop app has no public API to submit the prompt
-- The desktop app has no inline prompt placeholder, so the suggestion is a composer pill instead of gray input text
+- `autoSubmit` remains terminal-only; the desktop composer API exposes no submit action
+- Only the latest OpenCode is supported: 2.5.1+ for the terminal, and the Rune desktop with the Psychoscript GUI contract 1.21+ for the desktop half
+- The desktop GUI half is adopted from the local server only; a remote server's package GUI part is not loaded
+- The browser (web) build runs built-in GUI plugins only; a package listed in `opencode.json(c)` does not load its GUI half there
 
 ## [0.3.2] - 2026-12-01
 

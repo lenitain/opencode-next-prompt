@@ -2,7 +2,7 @@
 
 Predicts your next message after the assistant replies and shows it at the prompt — accept it with a keypress. Available in the terminal UI and in OpenCode Desktop.
 
-The terminal plugin requires OpenCode **≥ 2.1.4**. Desktop support requires a build with the GUI plugin API (`./gui-experimental`), currently OpenCode 2.4.x and later.
+The plugin targets the latest OpenCode only: **2.5.1 or later** for the terminal, and the Rune desktop with the Psychoscript GUI contract **1.21 or later** for the desktop half. Older releases, including the Electron desktop, are not supported.
 
 ## Install
 
@@ -33,10 +33,11 @@ In the terminal, after each reply, a suggested next message appears in gray at t
 
 ### Desktop
 
-After each reply, a pill appears above the composer with the accept key and the suggestion: `→ 跑一下测试确认修复`. Click it, or press the accept key while the composer is focused and empty, to fill the prompt.
+After each reply, the suggestion appears as inline ghost text in the composer, prefixed with the accept key: `→ 跑一下测试确认修复`.
 
-- The pill hides while the composer has text, a dialog is open, a message is queued, or the session is busy. Accepting leaves the suggestion ready; clear the composer to see it again.
-- The desktop API has no inline prompt placeholder, so the suggestion is shown as a composer pill instead of gray input text.
+- Press the accept key while the composer is focused and empty. The command is published as `opencode-next-prompt.accept` and listed in **Settings > Shortcuts** for rebinding.
+- The ghost text hides while the composer has text, the session is busy, waiting for a permission or question, or another session is routed. Accepting fills the composer; clear the composer to show the suggestion again.
+- The desktop half uses the same prediction prompt, turn key, eligibility rules, and model chain as the terminal half.
 - `autoSubmit` is not supported in the desktop app yet; enabling it shows a warning toast.
 
 ## Configuration
@@ -105,7 +106,9 @@ The accept action is registered as the command `opencode-next-prompt.accept`. In
 
 - **Free OpenCode Zen models (`opencode/*-free`) cannot power predictions.** The Zen free-tier gateway rejects the plugin's tool-free prediction request with a misleading `Free usage limit reached` error, so the turn simply shows no suggestion — the main conversation on the same model is unaffected. This is an upstream bug ([anomalyco/opencode#49723](https://github.com/anomalyco/opencode/issues/49723)); configure a non-free prediction model.
 - Suggestions are only produced for the focused session; switching to another session starts a fresh prediction on its next turn.
-- In the desktop app the suggestion is a composer pill, not inline gray text, because the GUI plugin API has no prompt placeholder. `autoSubmit` is terminal-only for now.
+- Only the latest OpenCode is supported: the terminal half needs 2.5.1+, and the desktop half needs the Rune desktop with the Psychoscript GUI contract 1.21+.
+- The desktop GUI half is adopted from the app's local server. When the desktop app connects to a remote server, that server's package GUI part is not loaded; the terminal half is unaffected.
+- The browser (web) build of OpenCode Desktop runs its built-in GUI plugins only; a package listed in `opencode.json(c)` does not load its GUI half there. The terminal half is unaffected.
 
 ## Privacy
 
@@ -117,7 +120,7 @@ Each suggestion is one extra model call that sends the recent conversation to th
 NEXT_PROMPT_DEBUG=1 opencode
 ```
 
-In the terminal, logs are written to `$TMPDIR/opencode-next-prompt.log` (1 MB, rotated to `.log.1`); set `NEXT_PROMPT_DEBUG_FILE` to use another path. The desktop bundle writes to the window console instead. Logs contain session and model metadata and lengths, never transcript text.
+In the terminal, logs are written to `$TMPDIR/opencode-next-prompt.log` (1 MB, rotated to `.log.1`); set `NEXT_PROMPT_DEBUG_FILE` to use another path. The desktop half writes to the window console instead. Logs contain session and model metadata and lengths, never transcript text.
 
 ## Development
 

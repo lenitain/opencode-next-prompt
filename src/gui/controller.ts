@@ -1,111 +1,117 @@
-import type { OpenCodeClient, SessionInfo } from "@opencode/client"
-import type { ComposerPillProps, ComposerPillView, Context, MountedSession, SessionScreen } from "@opencode/plugin/gui"
-import { createKeyed } from "@opencode/plugin/gui"
-import { createSignal, onCleanup, type Accessor } from "solid-js"
-import { createPredictor, type Predictor } from "../predict.ts"
-import { createSuggestionStore, type SuggestionState } from "../state.ts"
-import type { Options } from "../options.ts"
-import { NEXT_PROMPT_AGENT_IDS, resolvePredictionModel } from "../model.ts"
+import type { AgentInfo, ModelInfo, ProviderInfo, SessionMessageInfo } from "@opencode/client"
 import { buildPrompt, collectConversation, lastTurnKey } from "../conversation.ts"
 import { debug } from "../debug.ts"
 import { errorMessage } from "../errors.ts"
+import { NEXT_PROMPT_AGENT_IDS, resolvePredictionModel, type ModelCatalog } from "../model.ts"
+import type { Options } from "../options.ts"
+import { createSuggestionStore, type SuggestionState } from "../state.ts"
+import { createGuiPredictor, payload } from "./predict.ts"
 
 const ARROW_KEYS: Record<string, string> = {
   right: "→",
+  arrowright: "→",
   left: "←",
+  arrowleft: "←",
   up: "↑",
+  arrowup: "↑",
   down: "↓",
+  arrowdown: "↓",
 }
 
 function displayKey(key: string): string {
-  const lower = key.toLowerCase()
-  return ARROW_KEYS[lower] ?? (lower === "tab" ? "Tab" : key)
+  return key
+    .split("+")
+    .map((part) => ARROW_KEYS[part.toLowerCase()] ?? part)
+    .join("+")
+}
+
+function sessionKey(session: Session): string {
+  return `${session.serverId}\n${session.id}`
+}
+
+function statusOf(session: Session): SessionStatus {
+  return session.status ?? (session.busy ? "busy" : "idle")
 }
 
 export type GuiController = {
-  /** The current suggestion, reactive for the composer pill and the accept command. */
-  state: Accessor<SuggestionState>
-  /** What the composer pill shows for one mounted composer. */
-  view(input: ComposerPillProps): ComposerPillView | undefined
-  /** Whether the accept key may run for the routed session. */
-  canAccept(session: MountedSession): boolean
-  /** Fill the routed composer with the suggestion. */
+  readonly state: () => SuggestionState
+  canAccept(session: Session | null): boolean
   accept(requireFocus: boolean): boolean
   dispose(): void
 }
 
 /**
- * The desktop counterpart of the TUI plugin's state machine. It observes the
- * routed session through the same `ServerRef.data` store the TUI gets as
- * `context.data`, predicts one turn in a disposable helper session, and keeps
- * the suggestion until the turn, session, revert, or compaction changes it.
+ * The desktop half of the suggestion state machine. It watches the routed
+ * session through the app's `Sessions` service, predicts one turn in a
+ * disposable helper session over `Server.RequestAsync`, and renders the
+ * suggestion as inline composer ghost text. The accept command fills the
+ * active composer, leaving the suggestion ready.
  */
-export function createGuiController(ctx: Context, options: Options): GuiController {
+export function createGuiController(ctx: WindowContext, options: Options): GuiController {
+  const sessions = ctx.GetService("Sessions")
+  const server = ctx.GetService("Server")
+  const composer = ctx.GetService("Composer")
+  const toast = ctx.GetService("Toast")
+  const commands = ctx.GetService("Commands")
+  const i18n = ctx.GetService("I18n")
+
+  const changed = ctx.CreateSignal()
   const store = createSuggestionStore()
-  const [state, setState] = createSignal<SuggestionState>(store.read())
-  const unsubscribeStore = store.subscribe(setState)
+  const predictor = createGuiPredictor(server)
+  const connections: Connection[] = []
 
   let disposed = false
-  let activeKey: string | undefined
-  let reportedModelIssue: string | undefined
-  let reportedModelWarning: string | undefined
-  let predictor: Predictor | undefined
-  let predictorClient: OpenCodeClient | undefined
+  let lastStatus: SessionStatus | undefined
+  let lastMessagesVersion: number | undefined
+  let lastGhost: string | undefined
 
-  const routed = () => ctx.sessions.current()
-  const screen = () => ctx.screen.current()
+  const routed = (): Session | null => sessions.Routed()
 
-  function resetIssues(): void {
-    reportedModelIssue = undefined
-    reportedModelWarning = undefined
-  }
-
-  function showModelNotice(message: string, variant: "error" | "default"): void {
-    const previous = variant === "error" ? reportedModelIssue : reportedModelWarning
-    if (previous === message) return
-    if (variant === "error") reportedModelIssue = message
-    else reportedModelWarning = message
-    ctx.toast.show({ title: "next-prompt", description: message, variant, duration: 8_000 })
-  }
+  store.subscribe(() => {
+    changed.Fire()
+    syncGhost()
+  })
 
   function invalidate(): void {
+    predictor.dispose()
     store.discard()
-    void predictor?.dispose()
-    predictor = undefined
-    predictorClient = undefined
+    lastStatus = undefined
+    lastMessagesVersion = undefined
   }
 
-  function predictorFor(session: MountedSession): Predictor {
-    const client = session.server.client
-    if (!predictor || predictorClient !== client) {
-      void predictor?.dispose()
-      predictor = createPredictor(client, { timeoutMs: options.timeoutMs })
-      predictorClient = client
-    }
-    return predictor
+  async function fetchMessages(session: Session): Promise<SessionMessageInfo[]> {
+    const response = await server.RequestAsync(
+      "GET",
+      `/api/session/${server.EncodeUri(session.id)}/message?order=desc&limit=30`,
+      undefined,
+      { server: session.serverId, directory: session.directory, timeout: requestTimeout() },
+    )
+    const messages = payload<SessionMessageInfo[]>(response)
+    return Array.isArray(messages) ? [...messages].reverse() : []
   }
 
-  function decisionPoint(session: MountedSession): string | undefined {
-    const data = session.server.data
-    if (data.session.status(session.id) !== "idle") return "session not idle"
+  async function fetchAgents(session: Session): Promise<AgentInfo[]> {
+    const response = await server.RequestAsync("GET", "/api/agent", undefined, {
+      server: session.serverId,
+      directory: session.directory,
+      timeout: requestTimeout(),
+    })
+    const agents = payload<AgentInfo[]>(response)
+    return Array.isArray(agents) ? agents : []
+  }
 
-    let info: SessionInfo | undefined
-    try {
-      info = data.session.get(session.id)
-    } catch {
-      return "session not loaded"
-    }
+  async function fetchModels(session: Session): Promise<ModelInfo[]> {
+    const response = await server.RequestAsync("GET", "/api/model", undefined, {
+      server: session.serverId,
+      directory: session.directory,
+      timeout: requestTimeout(),
+    })
+    const models = payload<ModelInfo[]>(response)
+    return Array.isArray(models) ? models : []
+  }
 
-    // The session view shows a child's own permission but a root's whole
-    // family, so mirror that scope instead of checking one list.
-    const members = info?.parentID ? [session.id] : [...new Set([session.id, ...data.session.family(session.id)])]
-    if (members.some((id) => (data.session.permission.list(id)?.length ?? 0) > 0)) return "permission pending"
-
-    const location = info?.location ?? session.location
-    if ((data.session.form.list("global", location)?.length ?? 0) > 0) return "form pending"
-    if (members.some((id) => (data.session.form.list(id, location)?.length ?? 0) > 0)) return "form pending"
-    if (data.session.pending.list(session.id).length > 0) return "message queued"
-    return undefined
+  function requestTimeout(): number {
+    return Math.max(1, Math.min(300, Math.ceil(options.timeoutMs / 1000)))
   }
 
   function requestPrediction(): void {
@@ -120,24 +126,22 @@ export function createGuiController(ctx: Context, options: Options): GuiControll
       debug("skip", "no session route")
       return
     }
-
-    const blocker = decisionPoint(session)
-    if (blocker) {
-      debug("skip", blocker)
+    const key = sessionKey(session)
+    if (statusOf(session) !== "idle") {
+      debug("skip", "session not idle")
       return
     }
 
-    const data = session.server.data
-    let messages = data.session.message.list(session.id)
-    if (messages.length === 0) {
-      try {
-        await data.session.message.sync(session.id)
-      } catch (error) {
-        debug("message sync failed", errorMessage(error))
-      }
-      if (disposed || routed()?.key !== session.key) return
-      messages = data.session.message.list(session.id)
+    let messages: SessionMessageInfo[]
+    try {
+      messages = await fetchMessages(session)
+    } catch (error) {
+      debug("message fetch failed", errorMessage(error))
+      return
     }
+    if (disposed) return
+    const afterMessages = routed()
+    if (!afterMessages || sessionKey(afterMessages) !== key) return
 
     const turnKey = lastTurnKey(messages)
     if (!turnKey) {
@@ -160,227 +164,228 @@ export function createGuiController(ctx: Context, options: Options): GuiControll
       return
     }
 
-    let info: SessionInfo
-    try {
-      info = data.session.get(session.id)
-    } catch (error) {
-      debug("skip", `session unavailable: ${errorMessage(error)}`)
-      return
-    }
+    const [agents, available] = await Promise.all([
+      fetchAgents(session).catch((error) => {
+        debug("agent fetch failed", errorMessage(error))
+        return [] as AgentInfo[]
+      }),
+      fetchModels(session).catch((error) => {
+        debug("model fetch failed", errorMessage(error))
+        return [] as ModelInfo[]
+      }),
+    ])
+    const afterAgents = routed()
+    if (disposed || !afterAgents || sessionKey(afterAgents) !== key) return
 
-    const location = info.location ?? session.location
+    const providers = [
+      ...new Map(
+        available.map((model) => [model.providerID, { id: model.providerID } as ProviderInfo] as const),
+      ).values(),
+    ]
+    const catalog: ModelCatalog = {
+      location: {
+        model: { list: () => (available.length > 0 ? available : undefined) },
+        provider: { list: () => (providers.length > 0 ? providers : undefined) },
+        agent: { list: () => agents },
+      },
+    }
     const resolution = resolvePredictionModel({
       spec: options.model,
       variant: options.variant,
-      sessionModel: info.model,
-      data,
-      location,
+      sessionModel:
+        session.providerId && session.modelId
+          ? { providerID: session.providerId, id: session.modelId, variant: session.variant }
+          : undefined,
+      data: catalog,
+      location: { directory: session.directory },
     })
     if (resolution.issue) {
-      showModelNotice(resolution.issue, "error")
+      toast.Show({ title: "next-prompt", description: resolution.issue, variant: "error", duration: 8_000 })
       return
     }
-    reportedModelIssue = undefined
-    if (resolution.warning) showModelNotice(resolution.warning, "default")
-    else reportedModelWarning = undefined
+    if (resolution.warning) {
+      toast.Show({ title: "next-prompt", description: resolution.warning, variant: "default", duration: 8_000 })
+    }
 
-    const selected = resolution.model
-      ? { providerID: resolution.model.providerID, id: resolution.model.id, variant: resolution.model.variant }
-      : undefined
-    const agent = (data.location.agent.list(location) ?? []).find((item) => NEXT_PROMPT_AGENT_IDS.includes(item.id))?.id
-
-    // The store is keyed by the session's cross-server key, not by its id:
-    // two servers can use the same session id.
-    const generation = store.beginPredict(session.key, turnKey)
+    const agent = agents.find((item) => NEXT_PROMPT_AGENT_IDS.includes(item.id))?.id
+    const generation = store.beginPredict(key, turnKey)
     if (generation === null) {
       debug("skip", "store busy")
       return
     }
 
     try {
-      debug("predicting", { sessionID: session.id, model: selected, source: resolution.model?.source, agent })
-      const result = await predictorFor(session).predict({
-        sessionID: session.id,
+      debug("predicting", { sessionID: session.id, model: resolution.model, agent })
+      const result = await predictor.predict({
+        session,
         prompt: buildPrompt(conversation),
         ...(agent ? { agent } : {}),
-        ...(selected ? { model: selected } : {}),
+        ...(resolution.model ? { model: resolution.model } : {}),
+        timeoutMs: options.timeoutMs,
       })
-      debug("predict result", { ok: result.ok, length: result.ok ? (result.text?.length ?? 0) : -1 })
-      store.settle(generation, turnKey, result.ok ? result.text : null)
+      if (disposed) return
+      store.settle(generation, turnKey, result.text)
     } catch (error) {
       debug("prediction failed", errorMessage(error))
       store.settle(generation, turnKey, null)
     }
   }
 
-  function acceptHint(): string {
-    const keys = ctx.keybinds.keybind(`${ctx.id}.accept`)
-    return keys.length > 0 ? keys.join("+") : displayKey(options.acceptKey)
+  function hint(): string {
+    return displayKey(commands.Keybind(`${ctx.id}.accept`) ?? options.acceptKey)
   }
 
-  function view(input: ComposerPillProps): ComposerPillView | undefined {
-    const current = state()
-    if (current.kind !== "ready" || current.sessionID !== input.session.key) return
-    const session = routed()
-    if (!session || session.key !== input.session.key) return
-    const currentScreen = screen()
-    if (!currentScreen || currentScreen.composer.text() !== "") return
-    if (decisionPoint(session)) return
-
-    return {
-      label: `${acceptHint()} ${current.text}`,
-      title: current.text,
-      run: () => {
-        accept(false)
-      },
-    }
-  }
-
-  function canAccept(session: MountedSession): boolean {
-    const current = state()
-    if (current.kind !== "ready" || current.sessionID !== session.key) return false
-    if (decisionPoint(session)) return false
-    const currentScreen = screen()
-    if (!currentScreen) return false
-    return currentScreen.composer.text() === ""
+  function canAccept(session: Session | null): boolean {
+    if (!session) return false
+    const current = store.read()
+    if (current.kind !== "ready" || current.sessionID !== sessionKey(session)) return false
+    if (!composer.Active()) return false
+    if (statusOf(session) !== "idle") return false
+    return composer.Text() === ""
   }
 
   function accept(requireFocus: boolean): boolean {
     const session = routed()
-    const currentScreen = screen()
-    if (!session || !currentScreen) return false
-    if (!canAccept(session)) return false
-    if (requireFocus && !currentScreen.composer.focused()) return false
-
-    const current = state()
+    if (!session || !canAccept(session)) return false
+    if (requireFocus && !composer.Focused()) return false
+    const current = store.read()
     if (current.kind !== "ready") return false
-    debug("accept key", { length: current.text.length })
-    currentScreen.composer.insert(current.text)
-    currentScreen.composer.focus()
-    // The suggestion stays ready: deleting the text shows it again.
+    debug("accept", { length: current.text.length })
+    composer.InsertText(current.text)
+    composer.Focus()
+    // The suggestion stays ready: clearing the composer shows it again.
     return true
   }
 
-  /**
-   * Re-subscribes to the routed session. `createKeyed` gives each session its
-   * own owner, so switching sessions removes the old listeners and disposes
-   * the in-flight prediction.
-   */
-  createKeyed(
-    () => ctx.sessions.current(),
-    (session) => {
-      if (activeKey !== session.key) {
-        activeKey = session.key
-        resetIssues()
-        invalidate()
-      }
+  function syncGhost(): void {
+    if (disposed) return
+    const session = routed()
+    const current = store.read()
+    const ready =
+      session !== null &&
+      current.kind === "ready" &&
+      current.sessionID === sessionKey(session) &&
+      composer.Active() &&
+      statusOf(session) === "idle" &&
+      composer.Text() === ""
+    const desired = ready && current.kind === "ready" ? `${hint()} ${current.text}` : undefined
+    if (desired === lastGhost) return
+    lastGhost = desired
+    try {
+      if (desired) composer.SetGhostText(desired)
+      else composer.ClearGhostText()
+    } catch (error) {
+      debug("ghost text failed", errorMessage(error))
+    }
+  }
 
-      const data = session.server.data
-      const offs: Array<() => void> = []
-      type IdleEventType =
-        | "session.execution.succeeded"
-        | "session.execution.interrupted"
-        | "session.execution.failed"
-        | "session.compaction.ended"
-        | "session.idle"
-      const watches = (type: IdleEventType): void => {
-        offs.push(
-          data.on(type, (event) => {
-            if (event.data.sessionID !== session.id) return
-            if (routed()?.key !== session.key) return
-            debug(type)
-            requestPrediction()
-          }),
-        )
-      }
-
-      offs.push(
-        data.on("session.status", (event) => {
-          if (event.data.sessionID !== session.id) return
-          if (routed()?.key !== session.key) return
-          const type = event.data.status.type
-          debug("session.status event", { type })
-          if (type === "busy") invalidate()
-          else if (type === "idle") requestPrediction()
-        }),
-      )
-
-      offs.push(
-        data.on("session.execution.started", (event) => {
-          if (event.data.sessionID !== session.id) return
-          if (routed()?.key !== session.key) return
-          debug("execution started")
-          invalidate()
-        }),
-      )
-
-      for (const type of [
-        "session.execution.succeeded",
-        "session.execution.interrupted",
-        "session.execution.failed",
-        "session.compaction.ended",
-        "session.idle",
-      ] as const) {
-        watches(type)
-      }
-
-      for (const type of ["session.revert.staged", "session.revert.committed"] as const) {
-        offs.push(
-          data.on(type, (event) => {
-            if (event.data.sessionID === session.id && routed()?.key === session.key) invalidate()
-          }),
-        )
-      }
-
-      offs.push(
-        data.on("session.revert.cleared", (event) => {
-          if (event.data.sessionID === session.id && routed()?.key === session.key) requestPrediction()
-        }),
-      )
-
-      offs.push(
-        data.on("session.compaction.started", (event) => {
-          if (event.data.sessionID === session.id && routed()?.key === session.key) invalidate()
-        }),
-      )
-
-      offs.push(
-        data.on("session.deleted", (event) => {
-          if (event.data.sessionID === session.id) {
-            activeKey = undefined
-            invalidate()
-          }
-        }),
-      )
-
-      onCleanup(() => {
-        for (const off of offs) off()
-      })
+  ctx.AddCommand({
+    id: "accept",
+    title: i18n.T("command.title"),
+    description: i18n.T("command.description"),
+    section: "prompt",
+    bind: options.acceptKey,
+    editable: true,
+    enabled: () => {
+      changed.Version()
+      return canAccept(sessions.Routed())
     },
-    {
-      equals: (a, b) => a?.key === b?.key,
-      otherwise: () => {
-        activeKey = undefined
-        invalidate()
-      },
-    },
-  )
-
-  onCleanup(() => {
-    disposed = true
-    unsubscribeStore()
-    invalidate()
+    run: () => (accept(true) ? undefined : false),
   })
 
+  connections.push(
+    sessions.RoutedChanged.Connect(() => {
+      invalidate()
+      syncGhost()
+    }),
+  )
+
+  connections.push(
+    sessions.Changed.Connect((session) => {
+      const current = sessions.Routed()
+      if (!current || session.id !== current.id || session.serverId !== current.serverId) return
+      const status = statusOf(session)
+      const statusChanged = status !== lastStatus
+      const messagesChanged = session.messagesVersion !== lastMessagesVersion
+      lastStatus = status
+      lastMessagesVersion = session.messagesVersion
+      if (status !== "idle") {
+        invalidate()
+        return
+      }
+      if (statusChanged || messagesChanged) requestPrediction()
+      syncGhost()
+    }),
+  )
+
+  connections.push(composer.TextChanged.Connect(() => syncGhost()))
+  connections.push(composer.FocusChanged.Connect(() => syncGhost()))
+
+  connections.push(
+    server.OnEvent("session.", { server: "*" }).Connect((event) => {
+      const session = routed()
+      if (!session) return
+      if (event.serverId !== session.serverId) return
+      const id = event.data?.sessionID
+      if (id !== session.id) return
+      switch (event.type) {
+        case "session.execution.started":
+        case "session.compaction.started":
+        case "session.revert.staged":
+        case "session.revert.committed":
+          debug(event.type)
+          invalidate()
+          syncGhost()
+          return
+        case "session.revert.cleared":
+        case "session.execution.succeeded":
+        case "session.execution.interrupted":
+        case "session.execution.failed":
+        case "session.compaction.ended":
+        case "session.idle":
+          debug(event.type)
+          requestPrediction()
+          return
+        case "session.status": {
+          const type = event.data?.status?.type
+          debug("session.status", type)
+          if (type === "busy") {
+            invalidate()
+            syncGhost()
+          } else if (type === "idle") {
+            requestPrediction()
+          }
+          return
+        }
+        case "session.deleted":
+          invalidate()
+          syncGhost()
+          return
+      }
+    }),
+  )
+
+  ctx.Disposing.Connect(() => dispose())
+
+  function dispose(): void {
+    if (disposed) return
+    disposed = true
+    for (const connection of connections) connection.Disconnect()
+    connections.length = 0
+    predictor.dispose()
+    store.discard()
+    lastGhost = undefined
+    try {
+      composer.ClearGhostText()
+    } catch (error) {
+      debug("ghost text cleanup failed", errorMessage(error))
+    }
+  }
+
   return {
-    state,
-    view,
+    state: () => store.read(),
     canAccept,
     accept,
-    dispose(): void {
-      disposed = true
-      unsubscribeStore()
-      invalidate()
-    },
+    dispose,
   }
 }

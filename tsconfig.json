@@ -11,5 +11,7 @@
     "skipLibCheck": true,
     "types": ["bun", "node"]
   },
-  "include": ["src", "test", "tools", "vite.config.ts"]
+  "files": ["types/gui/opencode.d.ts"],
+  "include": ["src", "test", "tools", "script"],
+  "exclude": ["src/gui"]
 }

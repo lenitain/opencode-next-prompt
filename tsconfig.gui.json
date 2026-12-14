@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "ignoreDeprecations": "6.0",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "noEmit": false,
+    "outDir": "gui",
+    "rootDir": "src",
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "declaration": false,
+    "sourceMap": false,
+    "types": ["node"],
+    "paths": {
+      "@opencode/plugin": ["./types/gui/types/plugin.d.ts"],
+      "@opencode/client": ["./node_modules/@opencode/client/dist/promise/index.d.ts"]
+    }
+  },
+  "files": ["types/gui/opencode.d.ts"],
+  "include": ["src/gui/**/*.ts"]
+}

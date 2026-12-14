@@ -9,32 +9,34 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./gui-experimental": "./dist/gui-experimental.cjs"
+    "./gui-experimental": "./gui/plugin.toml"
   },
   "files": [
     "dist",
+    "gui",
     "tui.js",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "compile": "bun tools/build.ts && vite build",
-    "check": "tsc --noEmit",
+    "compile": "bun tools/build.ts && bun tools/build-gui.ts",
+    "check": "tsc --noEmit && tsc -p tsconfig.gui.json --noEmit",
     "test": "bun test --conditions=browser",
     "smoke": "bun tools/smoke.ts",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"tools/**/*.ts\" \"vite.config.ts\"",
-    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"tools/**/*.ts\" \"vite.config.ts\"",
+    "sync:gui-types": "bun script/sync-gui-types.ts",
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"tools/**/*.ts\" \"script/**/*.ts\" \"tsconfig.gui.json\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"tools/**/*.ts\" \"script/**/*.ts\" \"tsconfig.gui.json\"",
     "prepublishOnly": "bun run check && bun run format:check && bun run test && bun run compile && bun run smoke"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "engines": {
-    "opencode": ">=2.1.4"
+    "opencode": ">=2.5.1"
   },
   "peerDependencies": {
-    "@opencode/client": ">=2.1.4",
-    "@opencode/plugin": ">=2.1.4",
-    "@opentui/core": ">=0.6.0",
-    "@opentui/solid": ">=0.6.0"
+    "@opencode/client": ">=2.5.1",
+    "@opencode/plugin": ">=2.5.1",
+    "@opentui/core": ">=0.9.13",
+    "@opentui/solid": ">=0.9.13"
   },
   "peerDependenciesMeta": {
     "@opencode/client": {
@@ -51,17 +53,15 @@
     }
   },
   "devDependencies": {
-    "@opencode/client": "2.4.5",
-    "@opencode/plugin": "2.4.5",
-    "@opentui/core": "^0.6.6",
-    "@opentui/solid": "^0.6.6",
-    "@types/bun": "^1.4.4",
-    "@types/node": "^22.0.0",
-    "prettier": "^3.9.10",
-    "solid-js": "1.9.12",
-    "typescript": "^5.8.0",
-    "vite": "^7.3.7",
-    "vite-plugin-solid": "^2.11.10"
+    "@opencode/client": "2.5.1",
+    "@opencode/plugin": "2.5.1",
+    "@opentui/core": "0.9.13",
+    "@opentui/solid": "0.9.13",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.12",
+    "prettier": "^3.10.3",
+    "solid-js": "1.9.17",
+    "typescript": "6.0.3"
   },
   "keywords": [
     "opencode-plugin",
