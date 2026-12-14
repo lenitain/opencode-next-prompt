@@ -1,5 +1,4 @@
-import type { LocationRef, ModelInfo, ModelRef } from "@opencode/client";
-import type { Context } from "@opencode/plugin/tui/context";
+import type { AgentInfo, LocationRef, ModelInfo, ModelRef, ProviderInfo } from "@opencode/client";
 export type ModelSource = "options" | "agent:next-prompt" | "agent:title" | "session";
 export type ResolvedModel = {
     providerID: string;
@@ -22,6 +21,23 @@ type ParsedSpec = {
     variant?: string;
 };
 /**
+ * The location-scoped model catalog both clients expose: the TUI's `Context.data`
+ * and the desktop's per-server `ServerRef.data` have the same shape.
+ */
+export type ModelCatalog = {
+    location: {
+        model: {
+            list(location?: LocationRef): ModelInfo[] | undefined;
+        };
+        provider: {
+            list(location?: LocationRef): ProviderInfo[] | undefined;
+        };
+        agent?: {
+            list(location?: LocationRef): AgentInfo[] | undefined;
+        };
+    };
+};
+/**
  * Resolve the model used for a prediction. Every configured model (options,
  * next-prompt agent, title agent) is validated before use; an invalid title
  * model falls back to the session model with a warning instead of silently
@@ -31,7 +47,7 @@ export declare function resolvePredictionModel(input: {
     spec: string | undefined;
     variant: string | undefined;
     sessionModel: ModelRef | undefined;
-    context: Context;
+    data: ModelCatalog;
     location?: LocationRef;
 }): ModelResolution;
 export declare function parseSpec(spec: string): ParsedSpec;

@@ -1,5 +1,4 @@
 import type { AgentInfo, LocationRef, ModelInfo, ModelRef, ProviderInfo } from "@opencode/client"
-import type { Context } from "@opencode/plugin/tui/context"
 
 export type ModelSource = "options" | "agent:next-prompt" | "agent:title" | "session"
 
@@ -30,6 +29,18 @@ type ParsedSpec = { providerID?: string; id: string; variant?: string }
 type CheckedModel = { model?: ModelInfo; issue?: string }
 
 /**
+ * The location-scoped model catalog both clients expose: the TUI's `Context.data`
+ * and the desktop's per-server `ServerRef.data` have the same shape.
+ */
+export type ModelCatalog = {
+  location: {
+    model: { list(location?: LocationRef): ModelInfo[] | undefined }
+    provider: { list(location?: LocationRef): ProviderInfo[] | undefined }
+    agent?: { list(location?: LocationRef): AgentInfo[] | undefined }
+  }
+}
+
+/**
  * Resolve the model used for a prediction. Every configured model (options,
  * next-prompt agent, title agent) is validated before use; an invalid title
  * model falls back to the session model with a warning instead of silently
@@ -39,12 +50,12 @@ export function resolvePredictionModel(input: {
   spec: string | undefined
   variant: string | undefined
   sessionModel: ModelRef | undefined
-  context: Context
+  data: ModelCatalog
   location?: LocationRef
 }): ModelResolution {
-  const models = input.context.data.location.model.list(input.location)
-  const providers = input.context.data.location.provider.list(input.location)
-  const agents = input.context.data.location.agent?.list(input.location) ?? []
+  const models = input.data.location.model.list(input.location)
+  const providers = input.data.location.provider.list(input.location)
+  const agents = input.data.location.agent?.list(input.location) ?? []
   const variantDisabled = input.variant === "default"
   const configuredVariant = variantDisabled ? undefined : input.variant
 

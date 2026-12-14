@@ -10,8 +10,8 @@ bun install
 
 ```sh
 bun run check        # tsc --noEmit (src, test, tools)
-bun test             # bun:test
-bun run compile      # rebuild dist/ from src/
+bun run test        # bun:test (browser conditions for Solid's reactive GUI tests)
+bun run compile      # rebuild dist/ from src/ and the desktop GUI bundle
 bun run smoke        # load the built entrypoint
 bun run format       # prettier
 bun run format:check
@@ -38,7 +38,10 @@ One call runs in a disposable, tool-denied child session beneath the active sess
 
 ## Implementation notes and risks
 
-- The prompt has no plugin slot for an inline hint, so the suggestion is written into the input placeholder. This relies on OpenTUI's placeholder semantics and structural editor detection; a host UI change can break it.
+- The prompt has no plugin slot for an inline hint, so the TUI suggestion is written into the input placeholder. This relies on OpenTUI's placeholder semantics and structural editor detection; a host UI change can break it.
+- The desktop GUI has no prompt placeholder either, so it renders the suggestion as a `ComposerPill`. The pill is keyed by the session's cross-server key, and the accept command fills the routed composer through `SessionScreen.composer`.
+- `src/debug.ts` is platform-neutral; `src/debug-node.ts` installs the TUI file sink, and the desktop bundle falls back to the window console. Do not import `node:fs` from shared modules used by the GUI bundle.
+- `bun test` runs with `--conditions=browser` so Solid's browser build is used; the server build makes `createKeyed` a no-op under Bun.
 - Shell mode is a field inside the prompt component, not a keymap mode: `!` changes it while the keymap stays in `base`. The plugin reads `mode` from the `prompt.footer` slot input; a host that stops publishing that input would let the suggestion show and accept in shell mode.
 - Accepting and auto-submit share one decision-point check (idle session, no permission or form dialog in the sessions the view shows, no queued message). A focused multi-line textarea is not enough to identify the prompt: permission rejection and form answers are textareas in `base` mode too.
 - The keymap layer must be registered from the `app` slot render: `context.keymap.layer` resolves through `useContext`, so it needs a live solid owner inside the component tree.
