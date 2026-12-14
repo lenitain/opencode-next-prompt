@@ -42,7 +42,7 @@ afterAll(() => {
 })
 
 const SESSION_ID = "ses_test"
-const SUGGESTION = "跑一下测试确认修复"
+const SUGGESTION = "run the tests to confirm the fix"
 const MARKER = ` [→] ${SUGGESTION}`
 
 /**
@@ -105,11 +105,11 @@ function createFixture(options: Record<string, unknown> = {}) {
   let globalForms: any[] = []
   let queued: any[] = []
   let messages: any[] = [
-    { id: "msg_u1", type: "user", text: "修复登录问题" },
+    { id: "msg_u1", type: "user", text: "Fix the login issue" },
     {
       id: "msg_a1",
       type: "assistant",
-      content: [{ type: "text", text: "已经修好了，原因是时区判断写反了。" }],
+      content: [{ type: "text", text: "Fixed it: the timezone check was reversed." }],
     },
   ]
   let generate: (input: any) => Promise<{ text: string }> = async () => ({ text: SUGGESTION })
@@ -385,8 +385,10 @@ test("idle triggers one prediction in a helper session, shows the placeholder, a
   expect(fixture.sessionGenerateCalls.length).toBe(1)
   const call = fixture.sessionGenerateCalls[0]
   expect(call.sessionID).toBe("ses_helper")
-  expect(call.prompt).toContain('<turn role="user">修复登录问题</turn>')
-  expect(call.prompt).toContain('<turn role="assistant" latest="true">已经修好了，原因是时区判断写反了。</turn>')
+  expect(call.prompt).toContain('<turn role="user">Fix the login issue</turn>')
+  expect(call.prompt).toContain(
+    '<turn role="assistant" latest="true">Fixed it: the timezone check was reversed.</turn>',
+  )
   expect(call.prompt).toContain("NO_SUGGESTION")
 
   // suggestion lands in the placeholder with the accept-key marker
@@ -545,7 +547,7 @@ test("a draft does not block prediction; clearing reveals the suggestion", async
   const cleanup = await plugin.setup(fixture.context)
   fixture.renderSlot()
 
-  fixture.editor.plainText = "半句话"
+  fixture.editor.plainText = "half a sentence"
   fixture.fire("session.status", idleEvent)
   await waitFor(() => fixture.sessionCreateCalls.length === 1)
   await waitFor(() => fixture.editor.placeholder === MARKER)
@@ -990,14 +992,14 @@ test("autoSubmit never submits over an existing draft", async () => {
   const cleanup = await plugin.setup(fixture.context)
   fixture.renderSlot()
 
-  fixture.editor.plainText = "别动我的草稿"
+  fixture.editor.plainText = "don't touch my draft"
   fixture.fire("session.status", idleEvent)
   await waitFor(() => fixture.editor.placeholder === MARKER)
   await sleep(1_100)
 
   expect(fixture.dispatched).toEqual([])
   expect(fixture.editor.inserted).toEqual([])
-  expect(fixture.editor.plainText).toBe("别动我的草稿")
+  expect(fixture.editor.plainText).toBe("don't touch my draft")
 
   if (typeof cleanup === "function") await cleanup()
 })

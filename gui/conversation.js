@@ -138,7 +138,7 @@ function parsePrediction(raw) {
         return null;
     let text = lines[0] ?? "";
     // Tolerate a model that labels its answer ("Suggestion: ...") despite the prompt.
-    const label = text.match(/^(?:suggestion|next message|reply|user|assistant)\s*[:：-]\s*(.*)$/i);
+    const label = text.match(/^(?:suggestion|next message|reply|user|assistant)\s*[:\uFF1A-]\s*(.*)$/i);
     if (label)
         text = label[1]?.trim() || lines[1] || "";
     else if (/:\s*$/.test(text) && lines[1])
@@ -158,7 +158,7 @@ function fitClause(text, max) {
         return text;
     for (let index = max - 1; index >= Math.floor(max / 2); index -= 1) {
         const character = characters[index];
-        if (character && ",，.。;；:：!！?？".includes(character)) {
+        if (character && ",\uFF0C.\u3002;\uFF1B:\uFF1A!\uFF01?\uFF1F".includes(character)) {
             return characters
                 .slice(0, index + 1)
                 .join("")

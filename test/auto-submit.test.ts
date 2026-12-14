@@ -6,7 +6,7 @@ import { createAutoSubmit, type AutoSubmitSuggestion } from "../src/auto-submit.
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-function ready(store: ReturnType<typeof createSuggestionStore>, text = "继续修复测试") {
+function ready(store: ReturnType<typeof createSuggestionStore>, text = "continue fixing the tests") {
   const generation = store.beginPredict("ses_main", "turn_1")
   if (generation === null) throw new Error("store was not idle")
   store.settle(generation, "turn_1", text)
@@ -25,7 +25,7 @@ test("submits a ready suggestion once after the delay", async () => {
   ready(store)
   await sleep(50)
 
-  expect(calls).toEqual([{ sessionID: "ses_main", turnKey: "turn_1", text: "继续修复测试" }])
+  expect(calls).toEqual([{ sessionID: "ses_main", turnKey: "turn_1", text: "continue fixing the tests" }])
   controller.dispose()
 })
 

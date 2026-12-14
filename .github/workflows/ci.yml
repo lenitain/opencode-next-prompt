@@ -16,6 +16,7 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
+      - run: bun run check:language
       - run: bun run check
       - run: bun run format:check
       - run: bun run test

@@ -55,36 +55,36 @@ test("collectConversation keeps a short exchange intact", () => {
 })
 
 test("the latest assistant reply always keeps its ending question", () => {
-  const long = `${"分析过程。".repeat(600)}\n\n要我先跑测试，还是直接提交？`
+  const long = `${"analysis. ".repeat(600)}\n\nShould I run the tests first, or commit now?`
   const conversation = collectConversation([user("u1", "fix the login"), text("a1", long)], false)
-  expect(conversation.turns.at(-1)?.text).toContain("要我先跑测试，还是直接提交？")
+  expect(conversation.turns.at(-1)?.text).toContain("Should I run the tests first, or commit now?")
 
   const prompt = buildPrompt(conversation)
-  expect(prompt).toContain("要我先跑测试，还是直接提交？")
+  expect(prompt).toContain("Should I run the tests first, or commit now?")
 })
 
 test("older assistant turns keep only their last prose paragraph", () => {
   const messages = [
     user("u1", "goal"),
-    text("a1", "第一段分析\n\n第二段分析\n\n第三段结论"),
+    text("a1", "First paragraph.\n\nSecond paragraph.\n\nThird conclusion."),
     user("u2", "next"),
     text("a2", "latest"),
   ]
   const prompt = buildPrompt(collectConversation(messages, false))
-  expect(prompt).toContain("第三段结论")
-  expect(prompt).not.toContain("第一段分析")
+  expect(prompt).toContain("Third conclusion.")
+  expect(prompt).not.toContain("First paragraph.")
   expect(prompt).toContain("latest")
 })
 
 test("code blocks are collapsed so prose keeps the budget", () => {
   const messages = [
     user("u1", "fix it"),
-    text("a1", "改好了：\n\n```ts\nconst a = 1\nconst b = 2\n```\n\n要跑测试吗？"),
+    text("a1", "Fixed it:\n\n```ts\nconst a = 1\nconst b = 2\n```\n\nShould I run the tests?"),
   ]
   const prompt = buildPrompt(collectConversation(messages, false))
   expect(prompt).toContain("[code: 2 lines, ts]")
   expect(prompt).not.toContain("const a = 1")
-  expect(prompt).toContain("要跑测试吗？")
+  expect(prompt).toContain("Should I run the tests?")
 })
 
 test("the last completed tool is a fact, with detail only when requested", () => {
@@ -137,8 +137,9 @@ test("lastTurnKey changes with the assistant reply and with a new user message",
 })
 
 test("parsePrediction returns one clean line and rejects NO_SUGGESTION", () => {
-  expect(parsePrediction("Suggestion: 跑一下测试")).toBe("跑一下测试")
-  expect(parsePrediction("- `修复它`")).toBe("修复它")
+  expect(parsePrediction("Suggestion: run the tests")).toBe("run the tests")
+  expect(parsePrediction("Suggestion\uFF1Arun the tests")).toBe("run the tests")
+  expect(parsePrediction("- `fix it`")).toBe("fix it")
   expect(parsePrediction("Here is a suggestion:\nnext line")).toBe("next line")
   expect(parsePrediction("NO_SUGGESTION")).toBeNull()
   expect(parsePrediction("no suggestion.")).toBeNull()
@@ -149,9 +150,9 @@ test("parsePrediction returns one clean line and rejects NO_SUGGESTION", () => {
 })
 
 test("parsePrediction cuts at a clause boundary and refuses a fragment", () => {
-  const clause = `${"a".repeat(160)}。${"b".repeat(20)}`
+  const clause = `${"a".repeat(160)}\u3002${"b".repeat(20)}`
   const parsed = parsePrediction(clause)
-  expect(parsed).toBe(`${"a".repeat(160)}。`)
+  expect(parsed).toBe(`${"a".repeat(160)}\u3002`)
 
   expect(parsePrediction("x".repeat(200))).toBeNull()
   expect(parsePrediction("😀".repeat(200))).toBeNull()

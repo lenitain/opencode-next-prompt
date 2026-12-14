@@ -3,7 +3,7 @@ import type { SessionMessageInfo } from "@opencode/client"
 import { createGuiController, type GuiController } from "../src/gui/controller.ts"
 import { DEFAULT_OPTIONS, type Options } from "../src/options.ts"
 
-const SUGGESTION = "跑一下测试确认修复"
+const SUGGESTION = "run the tests to confirm the fix"
 const sessionID = "ses_gui"
 const serverID = "sidecar"
 
@@ -94,9 +94,9 @@ function createFixture(input: { messages?: SessionMessageInfo[]; agents?: unknow
       {
         id: "msg_a1",
         type: "assistant",
-        content: [{ type: "text", text: "已经修好了，原因是时区判断写反了。" }],
+        content: [{ type: "text", text: "Fixed it: the timezone check was reversed." }],
       },
-      { id: "msg_u1", type: "user", text: "修复登录问题" },
+      { id: "msg_u1", type: "user", text: "Fix the login issue" },
     ] as unknown as SessionMessageInfo[])
 
   const composer = {
@@ -307,7 +307,7 @@ test("the prediction runs in a helper session that is removed afterwards", async
   })
   const generate = fixture.calls.find((call) => call.method === "POST" && call.path.endsWith("/generate"))
   expect(generate?.path).toBe("/api/session/ses_helper/generate")
-  expect(generate?.body).toMatchObject({ prompt: expect.stringContaining("已经修好了") })
+  expect(generate?.body).toMatchObject({ prompt: expect.stringContaining("Fixed it") })
   expect(fixture.calls.some((call) => call.method === "DELETE" && call.path === "/api/session/ses_helper")).toBe(true)
 })
 
