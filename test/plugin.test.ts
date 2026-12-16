@@ -799,6 +799,32 @@ test("TUI's own placeholder overwrite is restored on the next frame", async () =
   if (typeof cleanup === "function") await cleanup()
 })
 
+test("showAcceptKey false shows the suggestion without the key marker", async () => {
+  const fixture = createFixture({ acceptKey: "tab", showAcceptKey: false })
+  const cleanup = await plugin.setup(fixture.context)
+  fixture.renderSlot()
+  fixture.editor.placeholder = "Ask anything…"
+
+  fixture.fire("session.status", idleEvent)
+  await waitFor(() => fixture.editor.placeholder === SUGGESTION)
+
+  // Without a marker, a TUI overwrite is still told apart from our text.
+  fixture.editor.placeholder = "Ask anything… again"
+  fixture.fireRenderer("frame")
+  expect(fixture.editor.placeholder).toBe(SUGGESTION)
+
+  const command = acceptCommand(fixture)
+  expect(command.run()).toBeUndefined()
+  expect(fixture.editor.inserted).toEqual([SUGGESTION])
+
+  // Discarding restores the host's latest placeholder, not our text.
+  fixture.editor.plainText = ""
+  fixture.fire("session.status", busyEvent)
+  expect(fixture.editor.placeholder).toBe("Ask anything… again")
+
+  if (typeof cleanup === "function") await cleanup()
+})
+
 test("focus moving to a dialog preserves the suggestion; refocusing shows it", async () => {
   const fixture = createFixture()
   const cleanup = await plugin.setup(fixture.context)

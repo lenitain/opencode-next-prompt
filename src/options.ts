@@ -1,5 +1,7 @@
 export type Options = {
   acceptKey: string
+  /** Prefix the suggestion with the accept key, as in `[→] text`. */
+  showAcceptKey: boolean
   timeoutMs: number
   model?: string
   variant?: string
@@ -10,6 +12,7 @@ export type Options = {
 
 export const DEFAULT_OPTIONS: Options = {
   acceptKey: "right",
+  showAcceptKey: true,
   timeoutMs: 20_000,
   includeToolContext: false,
   autoSubmit: false,
@@ -36,6 +39,13 @@ export function normalizeOptions(raw: unknown): { options: Options; warnings: st
     const value = typeof source.acceptKey === "string" ? source.acceptKey.trim() : ""
     if (value && !INVALID_KEYS.has(value.toLowerCase())) acceptKey = value
     else warnings.push(`acceptKey must be a key name (got ${describe(source.acceptKey)}); using "${acceptKey}"`)
+  }
+
+  let showAcceptKey = DEFAULT_OPTIONS.showAcceptKey
+  if (source.showAcceptKey !== undefined) {
+    if (typeof source.showAcceptKey === "boolean") showAcceptKey = source.showAcceptKey
+    else
+      warnings.push(`showAcceptKey must be a boolean (got ${describe(source.showAcceptKey)}); using ${showAcceptKey}`)
   }
 
   let timeoutMs = DEFAULT_OPTIONS.timeoutMs
@@ -85,6 +95,7 @@ export function normalizeOptions(raw: unknown): { options: Options; warnings: st
   return {
     options: {
       acceptKey,
+      showAcceptKey,
       timeoutMs,
       model: readString(source.model, "model", warnings),
       variant: readString(source.variant, "variant", warnings),

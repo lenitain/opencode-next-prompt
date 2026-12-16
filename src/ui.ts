@@ -48,6 +48,8 @@ export type PlaceholderOptions = {
   store: SuggestionStore
   sessionID: () => string | undefined
   acceptKey: string
+  /** Prefix the suggestion with ` [<key>] `; false shows the text alone. */
+  showAcceptKey: boolean
   promptMode: PromptModeController
   /** Why the next action is already decided, or undefined when it is not. */
   blocker: (sessionID: string) => string | undefined
@@ -74,16 +76,20 @@ export type PlaceholderOptions = {
  * here must not depend on it.
  */
 export function createPlaceholderController(options: PlaceholderOptions) {
-  const { context, store, sessionID, acceptKey, promptMode, blocker } = options
-  const marker = ` [${displayKey(acceptKey)}] `
+  const { context, store, sessionID, acceptKey, showAcceptKey, promptMode, blocker } = options
+  const marker = showAcceptKey ? ` [${displayKey(acceptKey)}] ` : ""
   let savedPlaceholder: string | null | undefined
+  // The exact placeholder this controller last wrote. Ownership is decided by
+  // equality rather than by the marker, so it also holds without a marker.
+  let written: string | undefined
 
-  const isOurs = (value: unknown): boolean => typeof value === "string" && value.startsWith(marker)
+  const isOurs = (value: unknown): boolean => written !== undefined && value === written
 
   const restore = (editor: TextareaLike | null): void => {
     if (!editor || !isOurs(editor.placeholder)) return
     editor.placeholder = savedPlaceholder ?? null
     savedPlaceholder = undefined
+    written = undefined
   }
 
   const apply = (): void => {
@@ -121,6 +127,7 @@ export function createPlaceholderController(options: PlaceholderOptions) {
     // Write only on real changes: the setter is idempotent, which is what
     // lets the frame reconciler below settle after restoring our marker.
     if (editor.placeholder !== desired) editor.placeholder = desired
+    written = desired
   }
 
   // TUI overwrites trigger a render, so reconciling on the next frame
@@ -147,6 +154,7 @@ export function createPlaceholderController(options: PlaceholderOptions) {
       const editor = asPromptTextarea(context.renderer.currentFocusedEditor)
       if (editor && isOurs(editor.placeholder)) editor.placeholder = savedPlaceholder ?? null
       savedPlaceholder = undefined
+      written = undefined
     },
   }
 }

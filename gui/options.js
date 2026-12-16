@@ -4,6 +4,7 @@ exports.DEFAULT_OPTIONS = void 0;
 exports.normalizeOptions = normalizeOptions;
 exports.DEFAULT_OPTIONS = {
     acceptKey: "right",
+    showAcceptKey: true,
     timeoutMs: 20_000,
     includeToolContext: false,
     autoSubmit: false,
@@ -29,6 +30,13 @@ function normalizeOptions(raw) {
             acceptKey = value;
         else
             warnings.push(`acceptKey must be a key name (got ${describe(source.acceptKey)}); using "${acceptKey}"`);
+    }
+    let showAcceptKey = exports.DEFAULT_OPTIONS.showAcceptKey;
+    if (source.showAcceptKey !== undefined) {
+        if (typeof source.showAcceptKey === "boolean")
+            showAcceptKey = source.showAcceptKey;
+        else
+            warnings.push(`showAcceptKey must be a boolean (got ${describe(source.showAcceptKey)}); using ${showAcceptKey}`);
     }
     let timeoutMs = exports.DEFAULT_OPTIONS.timeoutMs;
     if (source.timeoutMs !== undefined) {
@@ -70,6 +78,7 @@ function normalizeOptions(raw) {
     return {
         options: {
             acceptKey,
+            showAcceptKey,
             timeoutMs,
             model: readString(source.model, "model", warnings),
             variant: readString(source.variant, "variant", warnings),

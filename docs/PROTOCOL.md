@@ -144,7 +144,7 @@ The controller's session key is `serverId\nsessionId`. `statusOf(session)` is `s
 | `enabled` | Reads the controller's change signal and returns `canAccept(Sessions.Routed())`. |
 | `run` | `accept(true)`; returns `undefined` when the text was inserted and `false` otherwise. |
 
-The ghost-text prefix uses `Commands.Keybind("opencode-next-prompt.accept") ?? options.acceptKey`, so a user rebind in **Settings > Shortcuts** changes the displayed key.
+The ghost-text prefix uses `Commands.Keybind("opencode-next-prompt.accept") ?? options.acceptKey`, so a user rebind in **Settings > Shortcuts** changes the displayed key. With `showAcceptKey: false` the prefix is omitted.
 
 ### Desktop HTTP calls
 
@@ -256,6 +256,7 @@ Options are untrusted JSON from the host. `normalizeOptions` returns `{ options,
 | Key | Type | Default | Accepted | Invalid behavior |
 | --- | --- | --- | --- | --- |
 | `acceptKey` | string | `"right"` | Trimmed, non-empty, and not `none` or `false` (case-insensitive). | Warning; default used. |
+| `showAcceptKey` | boolean | `true` | Boolean. | Warning; default used. |
 | `timeoutMs` | number | `20000` | Finite, 1000–300000; rounded. | Warning; default used. |
 | `model` | string | `undefined` | Trimmed; empty becomes `undefined`. | Non-string warns and is ignored. |
 | `variant` | string | `undefined` | Trimmed; empty becomes `undefined`; `"default"` disables variants. | Non-string warns and is ignored; the value is validated during model resolution when the model advertises a variant list. |

@@ -68,6 +68,7 @@ Plugin options live under the package entry in `opencode.json(c)` or `cli.json`:
 | Option | Default | Effect |
 | --- | --- | --- |
 | `acceptKey` | `right` | Key that accepts the suggestion while the input is empty; the desktop half also lists it in Settings > Shortcuts. |
+| `showAcceptKey` | `true` | Prefix the suggestion with the accept key, as in `[→] suggestion`. `false` shows the suggestion text alone. |
 | `timeoutMs` | `20000` | Deadline for one prediction, in milliseconds. A timed-out prediction leaves the turn without a suggestion. |
 | `model` | session model | Model used for predictions, as `provider/model`, `provider/model#variant`, or a bare model id. Without a configured or session model, the request omits the model and the host default applies. |
 | `variant` | auto | Reasoning effort. The default picks the model's lowest variant; `default` disables variants. |

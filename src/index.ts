@@ -39,6 +39,7 @@ const opencodeNextPrompt = Plugin.define({
       store,
       sessionID: () => currentSessionID(),
       acceptKey: options.acceptKey,
+      showAcceptKey: options.showAcceptKey,
       promptMode,
       blocker: decisionPoint,
     })
