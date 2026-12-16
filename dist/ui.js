@@ -52,15 +52,19 @@ function displayKey(key) {
  * here must not depend on it.
  */
 export function createPlaceholderController(options) {
-    const { context, store, sessionID, acceptKey, promptMode, blocker } = options;
-    const marker = ` [${displayKey(acceptKey)}] `;
+    const { context, store, sessionID, acceptKey, showAcceptKey, promptMode, blocker } = options;
+    const marker = showAcceptKey ? ` [${displayKey(acceptKey)}] ` : "";
     let savedPlaceholder;
-    const isOurs = (value) => typeof value === "string" && value.startsWith(marker);
+    // The exact placeholder this controller last wrote. Ownership is decided by
+    // equality rather than by the marker, so it also holds without a marker.
+    let written;
+    const isOurs = (value) => written !== undefined && value === written;
     const restore = (editor) => {
         if (!editor || !isOurs(editor.placeholder))
             return;
         editor.placeholder = savedPlaceholder ?? null;
         savedPlaceholder = undefined;
+        written = undefined;
     };
     const apply = () => {
         const editor = asPromptTextarea(context.renderer.currentFocusedEditor);
@@ -98,6 +102,7 @@ export function createPlaceholderController(options) {
         // lets the frame reconciler below settle after restoring our marker.
         if (editor.placeholder !== desired)
             editor.placeholder = desired;
+        written = desired;
     };
     // TUI overwrites trigger a render, so reconciling on the next frame
     // restores our marker within one paint; when idle there is nothing to
@@ -123,6 +128,7 @@ export function createPlaceholderController(options) {
             if (editor && isOurs(editor.placeholder))
                 editor.placeholder = savedPlaceholder ?? null;
             savedPlaceholder = undefined;
+            written = undefined;
         },
     };
 }

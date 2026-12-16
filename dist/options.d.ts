@@ -1,5 +1,7 @@
 export type Options = {
     acceptKey: string;
+    /** Prefix the suggestion with the accept key, as in `[→] text`. */
+    showAcceptKey: boolean;
     timeoutMs: number;
     model?: string;
     variant?: string;

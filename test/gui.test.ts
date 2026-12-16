@@ -292,6 +292,19 @@ test("a ready suggestion becomes composer ghost text and accepts into the compos
   expect(controller.state().kind).toBe("ready")
 })
 
+test("showAcceptKey false shows the ghost text without the key", async () => {
+  const fixture = createFixture()
+  const controller = start(fixture, { showAcceptKey: false })
+  fixture.fireChanged()
+
+  await waitFor(() => controller.state().kind === "ready")
+  expect(fixture.ghost()).toBe(SUGGESTION)
+
+  expect(controller.accept(false)).toBe(true)
+  expect(fixture.text()).toBe(SUGGESTION)
+  expect(fixture.ghost()).toBeUndefined()
+})
+
 test("the prediction runs in a helper session that is removed afterwards", async () => {
   const fixture = createFixture()
   const controller = start(fixture)

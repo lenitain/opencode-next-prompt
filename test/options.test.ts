@@ -10,6 +10,7 @@ test("normalizeOptions returns defaults for empty input", () => {
 test("normalizeOptions trims strings and accepts valid values", () => {
   const { options, warnings } = normalizeOptions({
     acceptKey: " ctrl+n ",
+    showAcceptKey: false,
     timeoutMs: 5_000,
     model: " acme/fast ",
     variant: " high ",
@@ -19,6 +20,7 @@ test("normalizeOptions trims strings and accepts valid values", () => {
   })
   expect(options).toEqual({
     acceptKey: "ctrl+n",
+    showAcceptKey: false,
     timeoutMs: 5_000,
     model: "acme/fast",
     variant: "high",
@@ -32,6 +34,7 @@ test("normalizeOptions trims strings and accepts valid values", () => {
 test("normalizeOptions rejects values that would break setup", () => {
   const { options, warnings } = normalizeOptions({
     acceptKey: null,
+    showAcceptKey: "no",
     timeoutMs: 0,
     model: 42,
     variant: "",
@@ -40,8 +43,9 @@ test("normalizeOptions rejects values that would break setup", () => {
     autoSubmitDelayMs: 500,
   })
   expect(options).toEqual(DEFAULT_OPTIONS)
-  expect(warnings).toHaveLength(6)
+  expect(warnings).toHaveLength(7)
   expect(warnings.join("\n")).toContain("acceptKey")
+  expect(warnings.join("\n")).toContain("showAcceptKey must be a boolean")
   expect(warnings.join("\n")).toContain("timeoutMs")
   expect(warnings.join("\n")).toContain("includeToolContext")
   expect(warnings.join("\n")).toContain("autoSubmit must be a boolean")

@@ -16,6 +16,8 @@ export type PlaceholderOptions = {
     store: SuggestionStore;
     sessionID: () => string | undefined;
     acceptKey: string;
+    /** Prefix the suggestion with ` [<key>] `; false shows the text alone. */
+    showAcceptKey: boolean;
     promptMode: PromptModeController;
     /** Why the next action is already decided, or undefined when it is not. */
     blocker: (sessionID: string) => string | undefined;

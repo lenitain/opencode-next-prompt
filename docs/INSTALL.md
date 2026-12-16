@@ -61,7 +61,7 @@ Options go under the object form of the plugin entry. The same object works in `
 }
 ```
 
-`acceptKey`, `timeoutMs`, `includeToolContext`, `autoSubmit`, and `autoSubmitDelayMs` have defaults; `model` and `variant` are optional. Invalid option types and ranges fall back to the default and produce a warning toast; a model or variant that fails validation during a prediction produces an error toast. The option table and validation rules are in [Protocol](PROTOCOL.md#options); the user-facing effects are in [User guide](SPEC.md#configuration).
+`acceptKey`, `showAcceptKey`, `timeoutMs`, `includeToolContext`, `autoSubmit`, and `autoSubmitDelayMs` have defaults; `model` and `variant` are optional. Invalid option types and ranges fall back to the default and produce a warning toast; a model or variant that fails validation during a prediction produces an error toast. The option table and validation rules are in [Protocol](PROTOCOL.md#options); the user-facing effects are in [User guide](SPEC.md#configuration).
 
 To choose a prediction model without repeating the option, configure an agent in the same config:
 
