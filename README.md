@@ -8,7 +8,7 @@ The terminal half writes the suggestion into the prompt placeholder. The desktop
 
 ## Status
 
-`0.4.0` is the latest published release and contains both the terminal and desktop halves.
+`0.4.1` is the latest published release and contains both the terminal and desktop halves.
 
 It requires OpenCode 2.5.1 or later for the terminal half, and the Rune desktop with the Psychoscript GUI contract 1.21 or later for the desktop half. Older releases and the Electron desktop are not supported.
 

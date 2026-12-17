@@ -2,7 +2,7 @@
 
 This guide owns installation and operation. Architecture and host field schemas are outside its scope; see [Design](DESIGN.md) and [Protocol](PROTOCOL.md).
 
-These instructions describe `0.4.0`, which ships the terminal and desktop halves.
+These instructions describe `0.4.1`, which ships the terminal and desktop halves.
 
 ## Requirements
 

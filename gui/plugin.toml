@@ -2,7 +2,7 @@
 # `gui/plugin.toml`, injects the package version, and copies `locales/`.
 id = "opencode-next-prompt"
 name = "Next Prompt"
-version = "0.4.0"
+version = "0.4.1"
 description = "Predicts your next message and offers it at the composer."
 contract = "1.21"
 entry = "gui/index.js"

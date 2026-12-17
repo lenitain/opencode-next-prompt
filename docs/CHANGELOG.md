@@ -4,7 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-`0.4.0` is the latest published release and ships both the terminal and desktop halves.
+`0.4.1` is the latest published release and ships both the terminal and desktop halves.
+
+## [0.4.1] - 2026-12-17
+
+### Added
+
+- **Hide the accept-key prefix**: `showAcceptKey` (default `true`) omits the `[<key>]` prefix from the terminal placeholder and desktop ghost text when set to `false`; non-boolean values warn and fall back to `true`
 
 ## [0.4.0] - 2026-12-14
 
