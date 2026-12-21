@@ -1,0 +1,45 @@
+{
+  "name": "opencode-next-prompt-gui",
+  "version": "0.1.0",
+  "description": "Predicts your next message after the assistant replies in OpenCode and offers it at the Desktop and Web composer",
+  "type": "module",
+  "exports": {
+    "./gui-experimental": "./gui/plugin.toml"
+  },
+  "files": [
+    "gui",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "opencode": ">=2.6.6"
+  },
+  "peerDependencies": {
+    "@opencode/plugin": ">=2.6.6"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@opencode-next-prompt/core": "workspace:*"
+  },
+  "keywords": [
+    "opencode-plugin",
+    "gui",
+    "desktop",
+    "web",
+    "suggestion",
+    "prediction"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lenitain/opencode-next-prompt.git",
+    "directory": "packages/gui"
+  },
+  "bugs": {
+    "url": "https://github.com/lenitain/opencode-next-prompt/issues"
+  }
+}

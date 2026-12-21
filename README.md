@@ -2,42 +2,44 @@
 
 Predicts the message you would send next after an OpenCode assistant reply and offers it at the prompt; one keypress accepts it.
 
-Most replies end with a question, proposal, or result that makes the next message obvious. The plugin turns that implied message into an editable draft instead of making you type it out.
+The repository publishes two OpenCode plugins from one shared codebase:
 
-The terminal half writes the suggestion into the prompt placeholder. The desktop half renders it as inline ghost text in the composer. Both halves use the same prediction prompt, turn key, suggestion store, options, and model chain.
+| Package | Clients | Entry | Changelog |
+| --- | --- | --- | --- |
+| [`opencode-next-prompt-tui`](packages/tui/README.md) | OpenCode terminal (TUI) | `./tui` | [changelog](packages/tui/CHANGELOG.md) |
+| [`opencode-next-prompt-gui`](packages/gui/README.md) | OpenCode Desktop (Rune) and Web | `./gui-experimental` | [changelog](packages/gui/CHANGELOG.md) |
 
 ## Status
 
-`0.4.1` is the latest published release and contains both the terminal and desktop halves.
-
-It requires OpenCode 2.5.1 or later for the terminal half, and the Rune desktop with the Psychoscript GUI contract 1.21 or later for the desktop half. Older releases and the Electron desktop are not supported.
+`0.1.0` is the first release of the split packages. Both require OpenCode 2.6.6 or later. The GUI package targets the Rune desktop with Psychoscript GUI contract 1.22 and loads in Desktop and Web, including against remote servers. Older releases and the Electron desktop are not supported. `opencode-next-prompt` 0.4.1 and earlier is the predecessor package; its history is in [the pre-split changelog](docs/history/CHANGELOG-pre-split.md).
 
 ## Install
 
+Terminal:
+
 ```sh
-opencode plugin add opencode-next-prompt
+opencode plugin add opencode-next-prompt-tui
 ```
 
-Restart OpenCode if the plugin does not load. One entry in `opencode.json(c)` loads the terminal half and, where supported, the desktop half; a `cli.json` entry loads the terminal half alone, including when the terminal connects to a remote server. The complete procedure, including the desktop plugin trust step, is in [Install and operate](https://github.com/lenitain/opencode-next-prompt/blob/main/docs/INSTALL.md).
+Desktop or Web:
 
-## Use
+```sh
+opencode plugin add opencode-next-prompt-gui
+```
 
-After a reply, the terminal prompt shows `[→] suggestion`; the desktop composer shows `→ suggestion`. Press the accept key while the input is empty to fill it in. Accepting does not consume the suggestion: delete the inserted text and it comes back. At the terminal, typing, moving focus to a dialog, or entering shell mode only hides it until the input is available again. In the desktop composer, typing hides it; clearing the composer shows it again.
-
-`autoSubmit` can send a ready terminal suggestion after a period without keyboard activity; it is off by default and is not supported in the desktop half. See the [user guide](https://github.com/lenitain/opencode-next-prompt/blob/main/docs/SPEC.md).
-
-## Privacy
-
-Each suggestion is one extra model call that sends the recent conversation to the prediction model, which may be a different provider than the session's. With `includeToolContext` enabled, the last completed tool's input and output are sent too. Use a local or trusted provider for sensitive projects.
+The TUI package is added to `cli.json`; the GUI package is added to global `opencode.json(c)`. Install both packages when you use both clients. Requirements, migration, configuration, verification, and troubleshooting are in [Install and operate](docs/INSTALL.md).
 
 ## Documentation
 
-- [User guide](https://github.com/lenitain/opencode-next-prompt/blob/main/docs/SPEC.md): what appears, when it appears, how to accept it, and how options change behavior.
-- [Install and operate](https://github.com/lenitain/opencode-next-prompt/blob/main/docs/INSTALL.md): install, desktop loading, configuration, verification, upgrade, uninstall, and troubleshooting.
-- [Design](https://github.com/lenitain/opencode-next-prompt/blob/main/docs/DESIGN.md): terms, state machine, context construction, model resolution, rendering, and failure mapping.
-- [Protocol](https://github.com/lenitain/opencode-next-prompt/blob/main/docs/PROTOCOL.md): host events, slots, HTTP calls, manifest fields, prompt format, and the option schema.
-- [Changelog](https://github.com/lenitain/opencode-next-prompt/blob/main/docs/CHANGELOG.md): released versions.
-- [Contributing](https://github.com/lenitain/opencode-next-prompt/blob/main/docs/CONTRIBUTING.md): setup, commands, generated files, host coupling, and release.
+Start with the [documentation index](docs/README.md).
+
+- [User guide](docs/SPEC.md): behavior, options, privacy, and limits.
+- [Install and operate](docs/INSTALL.md): installation, migration, upgrades, uninstallation, and troubleshooting.
+- [Design](docs/DESIGN.md): shared core, state machine, adapters, and failure mapping.
+- [Prediction protocol](docs/PROTOCOL.md): shared prompt, parser, options, and version rules.
+- [Terminal host protocol](packages/tui/docs/protocol.md) and [GUI host protocol](packages/gui/docs/protocol.md).
+- [Contributing](docs/CONTRIBUTING.md): workspace layout, build, tests, documentation ownership, and release.
+- [Changelog index](CHANGELOG.md): per-package changelogs and [pre-split history](docs/history/CHANGELOG-pre-split.md).
 
 ## License
 

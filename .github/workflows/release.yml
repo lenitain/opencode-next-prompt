@@ -3,7 +3,8 @@ name: Release
 on:
   push:
     tags:
-      - "v*.*.*"
+      - "opencode-next-prompt-tui@*"
+      - "opencode-next-prompt-gui@*"
 
 permissions:
   contents: write
@@ -13,7 +14,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Verify the tag matches its package manifest
+        run: |
+          tag="$GITHUB_REF_NAME"
+          case "$tag" in
+            opencode-next-prompt-tui@*) package_dir="packages/tui" ;;
+            opencode-next-prompt-gui@*) package_dir="packages/gui" ;;
+            *)
+              echo "::error::unsupported release tag $tag"
+              exit 1
+              ;;
+          esac
+          name="$(jq -r .name "$package_dir/package.json")"
+          version="$(jq -r .version "$package_dir/package.json")"
+          if [ "${name}@${version}" != "$tag" ]; then
+            echo "::error::$tag does not match ${name}@${version} in $package_dir/package.json"
+            exit 1
+          fi
+      - run: bun run prepublishOnly
+      - run: test -z "$(git status --porcelain -- packages/tui/dist packages/gui/gui)"
+      - name: Generate release notes from the package changelog
+        run: bun tools/release-notes.ts "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"

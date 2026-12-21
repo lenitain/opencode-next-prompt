@@ -1,0 +1,12 @@
+# The GUI half's manifest (Desktop and Web). `tools/build-gui.ts` copies this
+# file into `packages/gui/gui/plugin.toml`, injects the package version, and
+# copies `locales/`.
+id = "opencode-next-prompt"
+name = "Next Prompt"
+version = "0.1.0"
+description = "Predicts your next message and offers it at the composer."
+contract = "1.22"
+entry = "index.js"
+os = ["linux", "macos", "windows", "web"]
+capabilities = ["server-write"]
+license = "MIT"

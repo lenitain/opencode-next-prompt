@@ -1,83 +1,32 @@
 {
   "name": "opencode-next-prompt",
-  "version": "0.4.1",
-  "description": "Predicts your next message after the assistant replies in OpenCode — accept it with a keypress",
+  "private": true,
   "type": "module",
-  "exports": {
-    "./tui": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
-    },
-    "./gui-experimental": "./gui/plugin.toml"
-  },
-  "files": [
-    "dist",
-    "gui",
-    "tui.js",
-    "README.md",
-    "LICENSE"
+  "workspaces": [
+    "packages/*"
   ],
   "scripts": {
     "compile": "bun tools/build.ts && bun tools/build-gui.ts",
-    "check": "tsc --noEmit && tsc -p tsconfig.gui.json --noEmit",
+    "check": "tsc --noEmit && tsc -p packages/gui/tsconfig.json --noEmit",
     "check:language": "bun script/check-language.ts",
+    "check:docs": "bun tools/check-docs.ts",
+    "check:packages": "bun tools/check-packages.ts",
     "test": "bun test --conditions=browser",
     "smoke": "bun tools/smoke.ts",
-    "sync:gui-types": "bun script/sync-gui-types.ts",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"tools/**/*.ts\" \"script/**/*.ts\" \"tsconfig.gui.json\"",
-    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"tools/**/*.ts\" \"script/**/*.ts\" \"tsconfig.gui.json\"",
-    "prepublishOnly": "bun run check:language && bun run check && bun run format:check && bun run test && bun run compile && bun run smoke"
+    "format": "prettier --write \"packages/*/src/**/*.ts\" \"packages/*/test/**/*.ts\" \"tools/**/*.ts\" \"script/**/*.ts\" \"packages/gui/tsconfig.json\"",
+    "format:check": "prettier --check \"packages/*/src/**/*.ts\" \"packages/*/test/**/*.ts\" \"tools/**/*.ts\" \"script/**/*.ts\" \"packages/gui/tsconfig.json\"",
+    "prepublishOnly": "bun run check:language && bun run check:docs && bun run check && bun run format:check && bun run test && bun run compile && bun run smoke && bun run check:packages"
   },
   "packageManager": "bun@1.4.5",
-  "engines": {
-    "opencode": ">=2.5.1"
-  },
-  "peerDependencies": {
-    "@opencode/client": ">=2.5.1",
-    "@opencode/plugin": ">=2.5.1",
-    "@opentui/core": ">=0.9.13",
-    "@opentui/solid": ">=0.9.13"
-  },
-  "peerDependenciesMeta": {
-    "@opencode/client": {
-      "optional": true
-    },
-    "@opencode/plugin": {
-      "optional": true
-    },
-    "@opentui/core": {
-      "optional": true
-    },
-    "@opentui/solid": {
-      "optional": true
-    }
-  },
   "devDependencies": {
-    "@opencode/client": "2.5.1",
-    "@opencode/plugin": "2.5.1",
-    "@opentui/core": "0.9.13",
-    "@opentui/solid": "0.9.13",
+    "@opencode/client": "2.6.6",
+    "@opencode/plugin": "2.6.6",
+    "@opentui/core": "0.9.18",
+    "@opentui/solid": "0.9.18",
     "@types/bun": "^1.4.5",
     "@types/node": "^26.6.12",
     "prettier": "^3.10.3",
     "solid-js": "1.9.17",
     "typescript": "6.0.3"
-  },
-  "keywords": [
-    "opencode-plugin",
-    "tui",
-    "desktop",
-    "gui",
-    "suggestion",
-    "prediction"
-  ],
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/lenitain/opencode-next-prompt.git"
-  },
-  "bugs": {
-    "url": "https://github.com/lenitain/opencode-next-prompt/issues"
   }
 }

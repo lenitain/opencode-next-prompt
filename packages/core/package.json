@@ -1,0 +1,13 @@
+{
+  "name": "@opencode-next-prompt/core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./state": "./src/state.ts",
+    "./conversation": "./src/conversation.ts",
+    "./model": "./src/model.ts",
+    "./options": "./src/options.ts",
+    "./errors": "./src/errors.ts",
+    "./debug": "./src/debug.ts"
+  }
+}

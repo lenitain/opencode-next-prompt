@@ -1,6 +1,6 @@
 # Contributing
 
-This guide owns the contributor workflow. Product behavior and host protocol facts are in [User guide](SPEC.md) and [Protocol](PROTOCOL.md).
+This guide owns the contributor workflow. Product behavior is in [User guide](SPEC.md); shared protocol facts are in [Prediction protocol](PROTOCOL.md); host interfaces are in the [Terminal host protocol](../packages/tui/docs/protocol.md) and [GUI host protocol](../packages/gui/docs/protocol.md).
 
 ## Setup
 
@@ -8,59 +8,70 @@ This guide owns the contributor workflow. Product behavior and host protocol fac
 bun install
 ```
 
-The package targets OpenCode 2.5.1 or later for the terminal half and the Rune desktop with the Psychoscript GUI contract 1.21 or later for the desktop half. Do not add branches for older plugin APIs or the Electron desktop; `engines.opencode` and the peer dependency ranges express the floor.
+The repository ships two packages from one workspace. Both target OpenCode 2.6.6 or later; the GUI package targets the Rune desktop and Web with the Psychoscript GUI contract 1.22 or later. Do not add branches for older plugin APIs or the Electron desktop; `engines.opencode` and the peer dependency ranges express the floor.
 
-Source, comments, tests, fixtures, docs, and user-visible strings must not contain Han characters or CJK punctuation. Keep new text in the existing English style; when code must recognize such input, use Unicode escapes instead of literal characters. `bun run check:language` scans the tree and CI runs it before type checking.
+Source, comments, tests, fixtures, docs, and user-visible strings must not contain Han characters or CJK punctuation. Keep new text in the existing English style; when code must recognize such input, use Unicode escapes instead of literal characters. `bun run check:language` scans the tree and CI runs it before type checking. Build outputs restore those escapes because Bun's bundler prints the decoded characters.
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `src/index.ts` | Terminal plugin definition, event subscriptions, decision point, accept command, and auto-submit dispatch. |
-| `src/gui/` | Desktop window half, controller, transport, manifest source, and locales. |
-| `src/state.ts` | Turn-keyed suggestion store and subscriptions. |
-| `src/conversation.ts` | Message selection, budgets, prompt XML, turn key, and output parser. |
-| `src/model.ts` | Model resolution, validation, and variant selection. |
-| `src/options.ts` | Runtime option normalization and warnings. |
-| `src/predict.ts` | Terminal helper-session transport. |
-| `src/ui.ts`, `src/editor.ts` | Placeholder rendering, prompt mode, and structural editor access. |
-| `src/auto-submit.ts` | Inactivity timer. |
-| `src/debug.ts`, `src/debug-node.ts` | Platform-neutral logging and the terminal file sink. |
-| `test/` | Integration tests for the terminal and desktop halves. |
-| `tools/build.ts`, `tools/build-gui.ts`, `tools/smoke.ts` | Build and package smoke checks. |
+| `packages/core/src/state.ts` | Turn-keyed suggestion store and subscriptions. |
+| `packages/core/src/conversation.ts` | Message selection, budgets, prompt XML, turn key, and output parser. |
+| `packages/core/src/model.ts` | Model resolution, validation, and variant selection. |
+| `packages/core/src/options.ts` | Runtime option normalization and warnings. |
+| `packages/tui/src/index.ts` | Terminal plugin definition, event subscriptions, decision point, accept command, and auto-submit dispatch. |
+| `packages/tui/src/predict.ts` | Terminal helper-session transport. |
+| `packages/tui/src/ui.ts`, `packages/tui/src/editor.ts` | Placeholder rendering, prompt mode, and structural editor access. |
+| `packages/tui/src/auto-submit.ts` | Inactivity timer. |
+| `packages/tui/src/debug-node.ts`, `packages/core/src/debug.ts` | Terminal file sink and platform-neutral logging. |
+| `packages/gui/src/` | GUI window half, controller, transport, manifest source, and locales. |
+| `packages/core/test/`, `packages/tui/test/`, `packages/gui/test/` | Integration tests for the shared core, terminal half, and GUI half. |
+| `tools/build.ts`, `tools/build-gui.ts` | Build the TUI and GUI packages from the workspace sources. |
+| `tools/smoke.ts`, `tools/check-packages.ts` | Load built entrypoints and verify npm tarball boundaries. |
+| `tools/check-docs.ts` | Verify local Markdown links and heading anchors. |
+| `tools/release-notes.ts` | Build a package-specific GitHub release body for a package tag from its manifest and changelog entry. |
 | `script/check-language.ts` | Rejects Han characters and CJK punctuation in the tree. |
-| `script/sync-gui-types.ts` | Refreshes vendored Psychoscript declarations from an OpenCode checkout. |
-| `types/gui/` | Vendored `opencode.d.ts`, `plugin.schema.json`, and `types/plugin.d.ts`; not published. |
-| `dist/`, `gui/` | Committed build outputs; do not edit by hand. |
+| `packages/tui/dist/`, `packages/gui/gui/` | Committed build outputs; do not edit by hand. |
+| `packages/tui/tui.js` | Local-directory entrypoint for the terminal package. |
+| `packages/tui/README.md`, `packages/gui/README.md` | Per-package npm landing pages. |
+| `packages/tui/CHANGELOG.md`, `packages/gui/CHANGELOG.md` | Per-package release histories. |
+| `packages/tui/docs/protocol.md`, `packages/gui/docs/protocol.md` | Per-package host protocol references. |
+| `docs/README.md` | Documentation index and reader map. |
+| `docs/history/CHANGELOG-pre-split.md` | Predecessor package history through 0.4.1. |
+| `CHANGELOG.md` | Index linking the package changelogs and pre-split history. |
 
-Shared modules under `src/` must not import `node:fs` or `solid-js`. The desktop bundle evaluates them without a filesystem or the TUI's reactive runtime; the terminal file sink lives in `src/debug-node.ts`, and the desktop half falls back to `console.debug`.
+Shared modules under `packages/core/src/` must not import `node:fs` or `solid-js`. The GUI bundle evaluates them without a filesystem or the TUI's reactive runtime; the terminal file sink lives in `packages/tui/src/debug-node.ts`, and the GUI half falls back to `console.debug`. `@opencode/client` imports in shared modules are type-only.
 
 ## Commands
 
 | Command | Purpose |
 | --- | --- |
-| `bun run check` | `tsc --noEmit` for the terminal/shared sources and `tsc -p tsconfig.gui.json --noEmit` for the desktop half. |
+| `bun run check` | `tsc --noEmit` for the shared/TUI sources and `tsc -p packages/gui/tsconfig.json --noEmit` for the GUI half. |
 | `bun run check:language` | Reject Han characters and CJK punctuation in tracked text. |
+| `bun run check:docs` | Verify local Markdown links and heading anchors across all repository and package Markdown files. |
+| `bun run check:packages` | Run `npm pack --dry-run --json` for both packages and assert each tarball contains only its own half. |
 | `bun run test` | `bun test --conditions=browser`; the browser condition resolves Solid's browser build for the TUI host modules. |
-| `bun run compile` | Rebuild `dist/` and `gui/` from `src/`. |
-| `bun run smoke` | Load the built entrypoints, evaluate the desktop half the way the app does, and check the manifest and version. |
-| `bun run format` | Prettier for `src`, `test`, `tools`, `script`, and `tsconfig.gui.json`. |
+| `bun run compile` | Rebuild `packages/tui/dist/` and `packages/gui/gui/` from the workspace sources. |
+| `bun run smoke` | Load both built entrypoints, evaluate the GUI half the way the app does, and check the manifest, contract, exports, and version. |
+| `bun run format` | Prettier for package sources, tests, tools, scripts, and `packages/gui/tsconfig.json`. |
 | `bun run format:check` | Check formatting without writing. |
-| `bun run sync:gui-types` | Copy Psychoscript declarations from an OpenCode checkout. |
 
-`dist/` and `gui/` are committed so a Git install works without a build step. CI runs `bun run compile` and fails when the committed output differs; run `bun run compile` after changing source and commit the regenerated files.
+`packages/tui/dist/` and `packages/gui/gui/` are committed so a Git install works without a build step. CI runs `bun run compile` and fails when the committed output differs; run `bun run compile` after changing source and commit the regenerated files.
 
 ## Build
 
-`tools/build.ts` transpiles the top-level `src/*.ts` files to `dist/`, rewrites relative `.ts` imports to `.js`, and emits declarations. It does not descend into `src/gui/`; that folder is compiled separately.
+`tools/build.ts` bundles `packages/tui/src/index.ts` with the shared core into `packages/tui/dist/index.js` (ESM), marks the OpenCode and OpenTUI host modules external, writes `packages/tui/dist/index.d.ts` for the `./tui` export, and restores CJK punctuation escapes for the language check.
 
-`tools/build-gui.ts` removes `gui/`, copies `src/gui/plugin.toml` with the `package.json` version, copies `src/gui/locales/`, and runs `tsc -p tsconfig.gui.json`. The result is CommonJS under `gui/`, including `gui/plugin.toml`, `gui/gui/index.js`, `gui/gui/controller.js`, `gui/gui/predict.js`, `gui/options.js`, and `gui/locales/en.json`. The app evaluates `gui/gui/index.js` with its own `require` for `@opencode/plugin` and relative modules; `src/gui/index.ts` uses `import plugin = require("@opencode/plugin")` so the emitted module keeps that shape.
+`tools/build-gui.ts` removes `packages/gui/gui/`, copies `packages/gui/src/plugin.toml` with the version from `packages/gui/package.json`, copies `packages/gui/src/locales/`, and bundles `packages/gui/src/index.ts` with the shared core into `packages/gui/gui/index.js` as CommonJS. `@opencode/plugin` stays external and is required by the app's own `require`; the bundle has no other runtime import. `packages/gui/src/index.ts` uses `import plugin = require("@opencode/plugin")` so the emitted module keeps the host's `defineWindow` shape.
 
-`tools/smoke.ts` imports `dist/index.js` and `tui.js`, checks the terminal plugin id and `setup`, reads `gui/plugin.toml`, checks the `./gui-experimental` export and the injected version, evaluates the desktop half with stub services, and checks the registered `accept` command.
+GUI authoring declarations come from the installed `@opencode/plugin` package under `gui-experimental/`; `packages/gui/tsconfig.json` points at them and at the shared core sources.
+
+`tools/smoke.ts` imports `packages/tui/dist/index.js` and `packages/tui/tui.js`, checks the terminal plugin id and `setup`, reads `packages/gui/gui/plugin.toml`, checks the `./gui-experimental` export and injected version, evaluates the GUI half with stub services, and checks the registered `accept` command. `tools/check-packages.ts` checks that the TUI tarball has no `gui/` or `plugin.toml` and the GUI tarball has no `dist/` or `tui.js`.
 
 ## Tests
 
-Tests are integration-oriented and treat each half as a black box. `test/plugin.test.ts` drives the terminal plugin through a fake context: events, slots, keymap layers, editor shapes, dialogs, queued messages, model catalogs, and helper calls. `test/gui.test.ts` drives the desktop controller through fake `Sessions`, `Server`, `Composer`, signals, and services. `test/conversation.test.ts`, `test/model.test.ts`, and `test/options.test.ts` cover the shared core directly.
+Tests are integration-oriented and treat each half as a black box. `packages/tui/test/plugin.test.ts` drives the terminal plugin through a fake context: events, slots, keymap layers, editor shapes, dialogs, queued messages, model catalogs, and helper calls. `packages/gui/test/gui.test.ts` drives the GUI controller through fake `Sessions`, `Server`, `Composer`, signals, and services. `packages/core/test/conversation.test.ts`, `model.test.ts`, and `options.test.ts` cover the shared core directly.
 
 Add a test at the behavior level when changing eligibility, invalidation, acceptance, placeholder restoration, model selection, or prompt/output shaping. Do not assert on private state or subscribe to the store to reconstruct what the host would see; assert on the host calls and visible output.
 
@@ -68,7 +79,7 @@ The terminal tests set `NEXT_PROMPT_DEBUG` and a temporary debug file so swallow
 
 ## Host coupling
 
-The terminal half depends on host shapes that are not a public slot contract:
+The terminal half depends on host shapes that are not a public slot contract; the [Terminal host protocol](../packages/tui/docs/protocol.md) records the full interface:
 
 - the prompt is a multi-line textarea with a writable string placeholder; a single-line `InputRenderable` carries `maxLength` and must be rejected;
 - the keymap layer is registered from the `app` slot, because `context.keymap.layer` needs a live Solid owner inside the component tree;
@@ -76,18 +87,51 @@ The terminal half depends on host shapes that are not a public slot contract:
 - the decision point mirrors the session view's permission scope: a child checks its own permission, a root checks its family;
 - acceptance and auto-submit share the decision-point gate, but only acceptance checks keymap mode `base`.
 
-The desktop half depends on contract 1.21, `server-write`, the window services listed in [Protocol](PROTOCOL.md#desktop-services), and the command id prefix `<plugin>.<id>`. The app loads package GUI plugins from its own local server; remote-server and web-build behavior must not be claimed as supported.
+The GUI half depends on contract 1.22, `server-write`, the window services listed in the [GUI host protocol](../packages/gui/docs/protocol.md#gui-services), the command id prefix `<plugin>.<id>`, and the manifest `os` platform gate (including `web` for the browser build). OpenCode Desktop and Web load package GUI plugins from the connected server, including remote servers, isolated per server.
 
 Changing a shared module requires checking both host adapters. A change to the prompt, store, or model resolver that only runs in tests is not enough.
 
 ## Release
 
-Releasing is the repository author's task. Contributors must not edit `docs/CHANGELOG.md` and must not create, move, delete, or push tags.
+Releasing is the repository author's task. Contributors must not edit `packages/tui/CHANGELOG.md`, `packages/gui/CHANGELOG.md`, or `CHANGELOG.md`, and must not create, move, delete, or push tags.
+
+Publish both packages together with the same version. Mark the old `opencode-next-prompt` package deprecated on npm; it no longer receives updates.
+
+Both packages start a new version line at `0.1.0`. `opencode-next-prompt` 0.4.1 and earlier is their predecessor; npm does not rename a published package, so the old package stays on npm as deprecated.
+
+Before tagging:
+
+1. Set the same version in `packages/tui/package.json` and `packages/gui/package.json`.
+2. Add one release entry to each package's own changelog, using the heading format `## [X.Y.Z] - YYYY-MM-DD`:
+   - `packages/tui/CHANGELOG.md`
+   - `packages/gui/CHANGELOG.md`
+
+   Each entry describes that package's changes. Shared changes that affect both packages appear in both files. The `0.1.0` entries record the split from `opencode-next-prompt` 0.4.1 and the new version line so readers do not read `0.1.0` as a downgrade.
+3. Run `bun run prepublishOnly` and commit `packages/tui/dist/` and `packages/gui/gui/` with the source and docs.
+4. Tag each package with its name and version (`opencode-next-prompt-tui@X.Y.Z` and `opencode-next-prompt-gui@X.Y.Z`) and push both tags. Each tag triggers the [release workflow](../.github/workflows/release.yml), which verifies the tag against its package manifest, runs `prepublishOnly`, checks the committed build outputs, and creates a GitHub release for that package. `tools/release-notes.ts` reads the tagged package's own `CHANGELOG.md` entry.
+5. Publish both packages to npm at the same version and mark `opencode-next-prompt` as deprecated. npm publishing stays a manual release step; the GitHub workflow does not publish packages.
 
 ## CI
 
-The workflow runs `bun install --frozen-lockfile`, `bun run check:language`, `bun run check`, `bun run format:check`, `bun run test`, `bun run compile`, a check that `dist` and `gui` are unchanged, `bun run smoke`, and `npm pack --dry-run`. A pull request that changes source without rebuilding the committed outputs fails the diff check.
+The workflow runs `bun install --frozen-lockfile`, `bun run check:language`, `bun run check:docs`, `bun run check`, `bun run format:check`, `bun run test`, `bun run compile`, a check that `packages/tui/dist` and `packages/gui/gui` are unchanged, `bun run smoke`, and `bun run check:packages`. A pull request that changes source without rebuilding the committed outputs fails the diff check.
 
 ## Documentation
 
-README is the product entry. `docs/SPEC.md` owns user-visible behavior, `docs/INSTALL.md` owns procedures, `docs/DESIGN.md` owns architecture, `docs/PROTOCOL.md` owns host interfaces and field schemas, and `docs/CHANGELOG.md` owns version history and is updated only in the [release](#release) step. Put a fact in one home and link to it from the others. When changing behavior, update the owning document and the tests together.
+Documentation is split by ownership. Package artifacts stay in the package directory, and cross-package guides live under `docs/`. [docs/README.md](README.md) is the reader-facing index. Each fact has one authoritative home; other documents link to it.
+
+| Document | Audience | Owns |
+| --- | --- | --- |
+| `README.md` | Repository visitor | Product overview, package matrix, quick install, and documentation map. |
+| `CHANGELOG.md` | Repository visitor | Index linking the two package changelogs and the pre-split history. |
+| `packages/tui/README.md`, `packages/gui/README.md` | npm visitor | Install command, minimal configuration, and links to full documentation for one package. |
+| `packages/tui/CHANGELOG.md`, `packages/gui/CHANGELOG.md` | Package users | Release history for one package; headings are `## [X.Y.Z] - YYYY-MM-DD`. |
+| `packages/tui/docs/protocol.md`, `packages/gui/docs/protocol.md` | Plugin author or contributor | Host-specific interfaces and transport rules for that package. |
+| `docs/README.md` | Everyone | Documentation index and map of reader responsibilities. |
+| `docs/SPEC.md` | User | User-visible behavior, option effects, privacy, and limits. |
+| `docs/INSTALL.md` | User or operator | Requirements, installation, configuration, migration, verification, upgrade, uninstall, and troubleshooting for both packages. |
+| `docs/DESIGN.md` | Contributor | Shared architecture, adapter boundaries, state machine, and failure mapping. |
+| `docs/PROTOCOL.md` | Plugin author or contributor | Shared suggestion state, prompt format, output parser, option schema, and version and security rules. |
+| `docs/CONTRIBUTING.md` | Contributor | Workspace layout, commands, build, tests, documentation ownership, and release. |
+| `docs/history/CHANGELOG-pre-split.md` | Everyone | History of the predecessor package through 0.4.1. |
+
+Use relative links inside the repository. Package READMEs use absolute GitHub links because npm renders only the package folder; the documentation checker validates both forms against the workspace. When changing behavior, update the owning document and the tests together.

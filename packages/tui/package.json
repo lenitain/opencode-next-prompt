@@ -1,0 +1,61 @@
+{
+  "name": "opencode-next-prompt-tui",
+  "version": "0.1.0",
+  "description": "Predicts your next message after the assistant replies in OpenCode and offers it at the terminal prompt",
+  "type": "module",
+  "exports": {
+    "./tui": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "tui.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "opencode": ">=2.6.6"
+  },
+  "peerDependencies": {
+    "@opencode/client": ">=2.6.6",
+    "@opencode/plugin": ">=2.6.6",
+    "@opentui/core": ">=0.9.18",
+    "@opentui/solid": ">=0.9.18"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/client": {
+      "optional": true
+    },
+    "@opencode/plugin": {
+      "optional": true
+    },
+    "@opentui/core": {
+      "optional": true
+    },
+    "@opentui/solid": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@opencode-next-prompt/core": "workspace:*"
+  },
+  "keywords": [
+    "opencode-plugin",
+    "tui",
+    "terminal",
+    "suggestion",
+    "prediction"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lenitain/opencode-next-prompt.git",
+    "directory": "packages/tui"
+  },
+  "bugs": {
+    "url": "https://github.com/lenitain/opencode-next-prompt/issues"
+  }
+}

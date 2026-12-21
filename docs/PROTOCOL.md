@@ -1,188 +1,26 @@
-# Host protocol
+# Prediction protocol
 
-This document owns host interfaces, request shapes, and field schemas. User behavior and design rationale are outside its scope; see [User guide](SPEC.md) and [Design](DESIGN.md).
+This document owns the shared prediction protocol for both halves of opencode-next-prompt: plugin parts, suggestion state, prompt format, output parsing, options, and version and security rules. User behavior and design rationale are in [User guide](SPEC.md) and [Design](DESIGN.md).
 
-opencode-next-prompt runs inside the OpenCode terminal process or the Rune desktop plugin runtime. It opens no socket, defines no framing, and performs no handshake.
+`0.1.0` ships two packages; both declare OpenCode 2.6.6 or later, and the GUI manifest targets contract 1.22. Host-specific interfaces live in the package protocol docs:
 
-`0.4.1` is the latest published release; the package declares OpenCode 2.5.1 or later and ships both halves described here. Mechanism and user behavior live in [Design](DESIGN.md) and [User guide](SPEC.md).
+- [Terminal host protocol](../packages/tui/docs/protocol.md)
+- [GUI host protocol (Desktop and Web)](../packages/gui/docs/protocol.md)
 
 ## Plugin parts
 
-The package has two exports and no server part:
+Each package has one export and no server part:
 
-| Export | Target | Runtime |
-| --- | --- | --- |
-| `./tui` | `dist/index.js` | OpenCode terminal, via `@opencode/plugin/tui`. |
-| `./gui-experimental` | `gui/plugin.toml` | Rune desktop, as a Psychoscript window plugin. |
-
-The terminal plugin id is `opencode-next-prompt` from `Plugin.define`. The desktop manifest uses the same id; the host prefixes its commands as `<id>.<command>`, producing `opencode-next-prompt.accept`.
-
-## Terminal host surface
-
-| Context member | Used for |
-| --- | --- |
-| `options` | Untrusted plugin options, normalized by `normalizeOptions`. |
-| `data.session` | Session status, messages, family, permissions, forms, pending messages, and location. |
-| `data.location` | Agent, model, and provider lists. |
-| `data.on` | Session and TUI events. |
-| `client.session` | Helper creation, generation, and removal. |
-| `renderer` | Focused editor, `focused_editor` and `frame` events, render requests, and key input. |
-| `keymap` | Current mode, layer registration, and command dispatch. |
-| `ui` | Router, tabs, slots, and toasts. |
-| `location` | Fallback workspace location when a session has none. |
-
-### Terminal events
-
-The plugin subscribes to these events and filters them to the current session (the routed session, or the active tab when tabs are enabled):
-
-| Event | Payload used | Action |
-| --- | --- | --- |
-| `session.status` | `sessionID`, `status.type` | `busy` invalidates; `idle` requests a prediction. |
-| `session.execution.started` | `sessionID` | Invalidates the ready suggestion and aborts the active request. |
-| `session.execution.succeeded` | `sessionID` | Requests a prediction. |
-| `session.execution.interrupted` | `sessionID` | Requests a prediction. |
-| `session.execution.failed` | `sessionID` | Requests a prediction. |
-| `session.compaction.started` | `sessionID` | Invalidates. |
-| `session.compaction.ended` | `sessionID` | Requests a prediction. |
-| `session.revert.staged` | `sessionID` | Invalidates. |
-| `session.revert.committed` | `sessionID` | Invalidates. |
-| `session.revert.cleared` | `sessionID` | Requests a prediction. |
-| `session.idle` | `sessionID` | Requests a prediction when the status event is missing. |
-| `session.deleted` | `sessionID` | Invalidates when it is the current or last active session. |
-| `tui.session.select` | none | Updates the active session, resets model notices, and invalidates. |
-
-`syncActiveSession` runs on the current-session path before the action. A route change without an event is detected on the next prediction attempt, which updates the active session and invalidates.
-
-### Slots and keymap
-
-The plugin claims two slots:
-
-| Slot | Claim | Purpose |
-| --- | --- | --- |
-| `app` | `append: "app"`, render returns `null` | Registers the keymap layer from a live Solid owner inside the component tree. The app slot is always mounted and has one instance per TUI session. |
-| `prompt.footer` | `append: "prompt.footer"`, render stores the input | Reads `sessionID` and `mode` at decision time. `mode === "shell"` means shell mode. The input also carries `showDetails`, which the plugin does not use. |
-
-The keymap layer has `priority: 1000` and one command:
-
-| Field | Value |
-| --- | --- |
-| `id` | `opencode-next-prompt.accept` |
-| `title` | `Accept next-prompt suggestion` |
-| `group` | `next-prompt` |
-| `bind` | `options.acceptKey` (default `right`) |
-| `enabled` | A `ready` suggestion for the current session, keymap mode `base`, no decision-point blocker, not shell mode, and a focused empty prompt. |
-| `run` | Inserts the text, schedules an intrinsic-size invalidation, moves to the end of the buffer, requests a render, and returns `undefined`; returns `false` when no suggestion is acceptable. |
-
-`autoSubmit` dispatches the host command `prompt.submit` after inserting a ready suggestion, which is the same path the `tui.command.execute` event uses.
-
-The placeholder contract is a writable `placeholder: string | null` on the focused editor. The plugin writes ` [<key>] <text>` and saves the host's previous value. The editor is recognized by structure:
-
-| Member | Requirement |
-| --- | --- |
-| `plainText` | A string. |
-| `placeholder` | A string or `null`. |
-| `isDestroyed` | Falsy for a writable editor. |
-| `insertText(text)` | Function. |
-| `gotoBufferEnd(options?)` | Function. |
-| `invalidateIntrinsicSize()` | Function. |
-| `maxLength` | Must be absent; a single-line `InputRenderable` carries it and is rejected. |
-
-`instanceof` is not usable across the plugin/host boundary because the opencode binary bundles its own copy of `@opentui/core`; the structural check is the contract.
-
-### Terminal session calls
-
-| Call | Request | Response and timing |
-| --- | --- | --- |
-| `client.session.create` | `{ parentID, title: "next-prompt-suggestion", agent?, model?, permissions: [{ action: "*", resource: "*", effect: "deny" }] }` | `{ id }`; receives the prediction `AbortSignal`. |
-| `client.session.generate` | `{ sessionID: helperID, prompt }` | `{ text }`; receives the same signal. |
-| `client.session.remove` | `{ sessionID: helperID }` | No value; 5-second timeout; failures are logged. |
-
-The request is raced against `options.timeoutMs`; the timeout aborts the controller and returns `{ ok: false }`. A run counter increments on every prediction and on `dispose`; a result from an older run is dropped. The helper is removed in `finally`, including after a late create or an aborted generate. `session.generate` writes no messages to the main session and emits no execution events.
-
-## Desktop host surface
-
-### Manifest
-
-| Key | Value in this checkout |
-| --- | --- |
-| `id` | `opencode-next-prompt` |
-| `name` | `Next Prompt` |
-| `version` | Injected from `package.json` (currently `0.4.1`). |
-| `description` | `Predicts your next message and offers it at the composer.` |
-| `contract` | `1.21` |
-| `entry` | `gui/index.js` |
-| `os` | `linux`, `macos`, `windows` |
-| `capabilities` | `server-write` |
-| `license` | `MIT` |
-
-The manifest is `src/gui/plugin.toml`; `tools/build-gui.ts` copies it to `gui/plugin.toml` with the package version, copies `src/gui/locales/`, and compiles the window half to CommonJS. The app requires `@opencode/plugin` and relative modules with its own `require`.
-
-### Desktop services
-
-| Service | Members used |
-| --- | --- |
-| `Sessions` | `Routed()`, `Changed`, `RoutedChanged`. |
-| `Server` | `RequestAsync(method, path, body?, options?)`, `EncodeUri(value)`, `OnEvent(prefix, filter)`. |
-| `Composer` | `Active()`, `Text()`, `InsertText(text)`, `Focus()`, `Focused()`, `SetGhostText(text)`, `ClearGhostText()`, `TextChanged`, `FocusChanged`. |
-| `Commands` | `Keybind(commandID)`. |
-| `Toast` | `Show({ title, description, variant, duration })`. |
-| `I18n` | `T(key)`. |
-| Window context | `id`, `options`, `CreateSignal()`, `GetService(name)`, `AddCommand(spec)`, `Disposing`. |
-
-The controller's session key is `serverId\nsessionId`. `statusOf(session)` is `session.status`, or `"busy"` when `session.busy` is true, otherwise `"idle"`.
-
-### Desktop command
-
-| Field | Value |
-| --- | --- |
-| `id` | `accept`; published as `opencode-next-prompt.accept`. |
-| `title` | `Accept next-prompt suggestion` from `command.title`. |
-| `description` | `Fill the composer with the predicted next message` from `command.description`. |
-| `section` | `prompt`. |
-| `bind` | `options.acceptKey`. |
-| `editable` | `true`; the keybind fires while a text field has focus. |
-| `enabled` | Reads the controller's change signal and returns `canAccept(Sessions.Routed())`. |
-| `run` | `accept(true)`; returns `undefined` when the text was inserted and `false` otherwise. |
-
-The ghost-text prefix uses `Commands.Keybind("opencode-next-prompt.accept") ?? options.acceptKey`, so a user rebind in **Settings > Shortcuts** changes the displayed key. With `showAcceptKey: false` the prefix is omitted.
-
-### Desktop HTTP calls
-
-All calls use `Server.RequestAsync` with `{ server: session.serverId, directory: session.directory, timeout }`. The timeout is in seconds, at least 1 and at most 300, derived from the remaining `timeoutMs`; helper cleanup uses 5 seconds. Session ids in paths are encoded with `Server.EncodeUri`.
-
-| Method | Path | Body | Response used |
+| Package | Export | Target | Runtime |
 | --- | --- | --- | --- |
-| `GET` | `/api/session/{id}/message?order=desc&limit=30` | none | `data` array of messages; reversed into chronological order. |
-| `GET` | `/api/agent` | none | `data` array of agents. |
-| `GET` | `/api/model` | none | `data` array of models. |
-| `POST` | `/api/session` | `{ parentID, title: "next-prompt-suggestion", agent?, model?, permissions: [{ action: "*", resource: "*", effect: "deny" }] }` | `data.id` for the helper. |
-| `POST` | `/api/session/{helperID}/generate` | `{ prompt }` | `data.text`. |
-| `DELETE` | `/api/session/{helperID}` | none | No body; cleanup only. |
+| `opencode-next-prompt-tui` | `./tui` | `packages/tui/dist/index.js` | OpenCode terminal, via `@opencode/plugin/tui`. |
+| `opencode-next-prompt-gui` | `./gui-experimental` | `packages/gui/gui/plugin.toml` | Rune Desktop and Web, as a Psychoscript window plugin. |
 
-`payload(response)` returns `undefined` when `response.ok` is false; when the body is an object with a `data` key it returns that value, otherwise the body itself. A missing helper id or non-string `text` produces no suggestion. Every prediction increments a generation counter; results from an older generation return `{ text: null }`. The desktop predictor has no client-side abort; a create response that never arrives can leave a helper behind, and cleanup only runs when the id is known.
+The terminal plugin id is `opencode-next-prompt` from `Plugin.define`. The GUI manifest uses the same id; the host prefixes its commands as `<id>.<command>`, producing `opencode-next-prompt.accept`.
 
-### Desktop server events
+## Shared prediction protocol
 
-`Server.OnEvent("session.", { server: "*" })` delivers these events; the controller ignores an event whose `serverId` is not the routed session's server or whose `data.sessionID` is not the routed session's id.
-
-| Event | Action |
-| --- | --- |
-| `session.execution.started` | Invalidate; clear ghost text. |
-| `session.compaction.started` | Invalidate; clear ghost text. |
-| `session.revert.staged` | Invalidate; clear ghost text. |
-| `session.revert.committed` | Invalidate; clear ghost text. |
-| `session.revert.cleared` | Request a prediction. |
-| `session.execution.succeeded` | Request a prediction. |
-| `session.execution.interrupted` | Request a prediction. |
-| `session.execution.failed` | Request a prediction. |
-| `session.compaction.ended` | Request a prediction. |
-| `session.idle` | Request a prediction. |
-| `session.status` with `status.type === "idle"` | Request a prediction. |
-| `session.status` with `status.type === "busy"` | Invalidate; clear ghost text. |
-| `session.status` with another type | No action. |
-| `session.deleted` | Invalidate; clear ghost text. |
-
-`Sessions.Changed` also reacts to a changed status or `messagesVersion`: a non-idle status invalidates, and an idle status requests. `Sessions.RoutedChanged` invalidates and synchronizes ghost text.
+Both halves share these state fields, prediction prompt rules, output parser, option schema, and version floor.
 
 ## Suggestion state
 
@@ -195,7 +33,7 @@ All calls use `Server.RequestAsync` with `{ server: session.serverId, directory:
 
 `beginPredict` succeeds only from `idle` and returns the new generation or `null`. `settle` requires `predicting`, the same generation, and the same turn key; otherwise the result is stale. `discard` increments the generation and returns to `idle`.
 
-The terminal store's `sessionID` is the OpenCode session id. The desktop store's is `serverId\nsessionId`. The turn key is `userMessageID:assistantMessageID`, or `userMessageID:` when no assistant message follows; it is `undefined` when there is no user message. A `ready` suggestion is not consumed by accepting it; only a state transition changes it.
+The terminal store's `sessionID` is the OpenCode session id. The GUI store's is `serverId\nsessionId`. The turn key is `userMessageID:assistantMessageID`, or `userMessageID:` when no assistant message follows; it is `undefined` when there is no user message. A `ready` suggestion is not consumed by accepting it; only a state transition changes it.
 
 ## Prediction prompt
 
@@ -233,7 +71,7 @@ The message selection and budgets are:
 
 The latest assistant reply's tail always survives clipping: it holds the question, proposal, or result the user is about to answer. There is no session origin anchor.
 
-### Output parsing
+## Output parsing
 
 `parsePrediction` applies these rules in order:
 
@@ -261,19 +99,19 @@ Options are untrusted JSON from the host. `normalizeOptions` returns `{ options,
 | `model` | string | `undefined` | Trimmed; empty becomes `undefined`. | Non-string warns and is ignored. |
 | `variant` | string | `undefined` | Trimmed; empty becomes `undefined`; `"default"` disables variants. | Non-string warns and is ignored; the value is validated during model resolution when the model advertises a variant list. |
 | `includeToolContext` | boolean | `false` | Boolean. | Warning; default used. |
-| `autoSubmit` | boolean | `false` | Boolean. | Warning; default used. When true, the desktop half shows the unsupported-option toast. |
+| `autoSubmit` | boolean | `false` | Boolean. | Warning; default used. When true, the GUI half shows the unsupported-option toast. |
 | `autoSubmitDelayMs` | number | `30000` | Finite, 1000–600000; rounded. | Warning; default used. |
 
 The option objects are normalized once at setup. Model resolution happens per prediction, because the catalog and session model can change between turns.
 
 ## Version and security
 
-The current checkout declares `engines.opencode >= 2.5.1` and peer dependencies `@opencode/client`, `@opencode/plugin`, `@opentui/core`, and `@opentui/solid` at `>= 2.5.1`/`>= 0.9.13`. The desktop manifest targets contract 1.21 and requests `server-write`; package GUI plugins are default-deny and require the app's trust prompt for the declared capabilities.
+The current checkout declares `engines.opencode >= 2.6.6` and peer dependencies `@opencode/client`, `@opencode/plugin`, `@opentui/core`, and `@opentui/solid` at `>= 2.6.6`/`>= 0.9.18`. The GUI manifest targets contract 1.22 and requests `server-write`; package GUI plugins are default-deny and require the app's trust prompt for the declared capabilities. GUI plugins load in OpenCode Desktop, OpenCode Web, and Desktop connected to a remote server, isolated per server.
 
 Every prediction is a child session with `permissions` denying every action. That strips tools, skills, and MCP instructions from the request; it also means the helper cannot inspect the workspace through tools. The helper inherits the parent's location through `parentID`, and `session.generate` does not write to the main conversation.
 
-The plugin opens no network listener and keeps suggestions only in memory; the opt-in terminal debug log is the only file it writes. The terminal debug log rotates at 1 MB and records session/model identifiers, lengths, and error messages rather than transcript text. The desktop half logs to the window console. The app's remote-server and web-build limits are outside the plugin's control and are documented in [User guide](SPEC.md#limits).
+The plugin opens no network listener and keeps suggestions only in memory; the opt-in terminal debug log is the only file it writes. The terminal debug log rotates at 1 MB and records session/model identifiers, lengths, and error messages rather than transcript text. The GUI half logs to the window console.
 
 ## Implementation
 
-Terminal setup and events: [`src/index.ts`](../src/index.ts#L22). Terminal transport: [`src/predict.ts`](../src/predict.ts#L46). Desktop controller: [`src/gui/controller.ts`](../src/gui/controller.ts#L50). Desktop transport: [`src/gui/predict.ts`](../src/gui/predict.ts#L43). Manifest: [`src/gui/plugin.toml`](../src/gui/plugin.toml#L1). Prompt builder and parser: [`src/conversation.ts`](../src/conversation.ts#L53). Options: [`src/options.ts`](../src/options.ts#L30).
+Prompt builder and parser: [`packages/core/src/conversation.ts`](../packages/core/src/conversation.ts#L53). Options: [`packages/core/src/options.ts`](../packages/core/src/options.ts#L30). Host-specific implementation links are in the [Terminal host protocol](../packages/tui/docs/protocol.md#implementation) and [GUI host protocol](../packages/gui/docs/protocol.md#implementation).

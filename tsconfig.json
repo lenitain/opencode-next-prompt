@@ -11,7 +11,13 @@
     "skipLibCheck": true,
     "types": ["bun", "node"]
   },
-  "files": ["types/gui/opencode.d.ts"],
-  "include": ["src", "test", "tools", "script"],
-  "exclude": ["src/gui"]
+  "include": [
+    "packages/core/src",
+    "packages/core/test",
+    "packages/tui/src",
+    "packages/tui/test",
+    "tools",
+    "script"
+  ],
+  "exclude": ["packages/gui"]
 }

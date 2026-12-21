@@ -1,36 +1,36 @@
 # Design
 
-This document owns architecture and failure behavior. User procedures and field-level host schemas are outside its scope; see [Install and operate](INSTALL.md) and [Protocol](PROTOCOL.md).
+This document owns architecture and failure behavior. User procedures and field-level host schemas are outside its scope; see [Install and operate](INSTALL.md), the shared [Prediction protocol](PROTOCOL.md), and the host protocols: [Terminal](../packages/tui/docs/protocol.md) and [GUI](../packages/gui/docs/protocol.md).
 
-opencode-next-prompt is an in-process OpenCode plugin with two host adapters. The terminal half runs in the TUI process; the desktop half runs as a Psychoscript window plugin. Both own the same suggestion lifecycle, but they see different host services and therefore make different eligibility checks.
+opencode-next-prompt ships two packages from one repository with two host adapters. The terminal half runs in the TUI process; the GUI half runs as a Psychoscript window plugin in Rune Desktop and Web. Both own the same suggestion lifecycle, but they see different host services and therefore make different eligibility checks.
 
 ## Terms
 
 A **suggestion** is one predicted next user message, or the absence of one for a turn. A **prediction** is the single model call that produces a suggestion. A **turn** is the latest user message and the assistant reply after it; its identity is the **turn key**, `userMessageID:assistantMessageID` or `userMessageID:` when the reply is missing.
 
-A **decision point** is the state where no action is already waiting: the session is idle, no permission or form dialog is pending, and no message is queued. A **helper session** is the disposable, tool-denied child session created for one prediction. The **current session** is the terminal's routed session (or active tab) and the desktop's routed session.
+A **decision point** is the state where no action is already waiting: the session is idle, no permission or form dialog is pending, and no message is queued. A **helper session** is the disposable, tool-denied child session created for one prediction. The **current session** is the terminal's routed session (or active tab) and the GUI half's routed session.
 
-The **shared core** is `src/state.ts`, `src/conversation.ts`, `src/model.ts`, `src/options.ts`, and `src/errors.ts`. It does not import `node:fs` or `solid-js`, so the desktop bundle can evaluate it without a filesystem or the TUI's reactive runtime.
+The **shared core** is `packages/core/src/state.ts`, `packages/core/src/conversation.ts`, `packages/core/src/model.ts`, `packages/core/src/options.ts`, and `packages/core/src/errors.ts`. It does not import `node:fs` or `solid-js`, so the GUI bundle can evaluate it without a filesystem or the TUI's reactive runtime.
 
 ## Module ownership
 
 | Module | Owns | Used by |
 | --- | --- | --- |
-| [`src/state.ts`](../src/state.ts#L22) | The suggestion state, generation counter, and subscriptions. | Both halves. |
-| [`src/conversation.ts`](../src/conversation.ts#L53) | Message selection, budgets, prompt XML, prediction parsing, and the turn key. | Both halves. |
-| [`src/model.ts`](../src/model.ts#L49) | Model resolution, validation, and variant selection. | Both halves. |
-| [`src/options.ts`](../src/options.ts#L30) | Runtime option normalization and warning messages. | Both halves. |
-| [`src/index.ts`](../src/index.ts#L22) | Terminal plugin setup, event subscriptions, decision point, accept command, and auto-submit dispatch. | TUI. |
-| [`src/predict.ts`](../src/predict.ts#L46) | Terminal helper-session calls, timeout, abort, and cleanup. | TUI. |
-| [`src/ui.ts`](../src/ui.ts#L21) | Terminal placeholder rendering and shell-mode reading. | TUI. |
-| [`src/editor.ts`](../src/editor.ts#L25) | Structural recognition of the prompt textarea. | TUI. |
-| [`src/auto-submit.ts`](../src/auto-submit.ts#L24) | One timer per ready suggestion. | TUI. |
-| [`src/gui/index.ts`](../src/gui/index.ts#L12) | Desktop window definition, warning toasts, and controller creation. | Desktop. |
-| [`src/gui/controller.ts`](../src/gui/controller.ts#L50) | Desktop session, composer, event, and command wiring. | Desktop. |
-| [`src/gui/predict.ts`](../src/gui/predict.ts#L43) | Desktop HTTP prediction calls and cleanup. | Desktop. |
-| [`src/debug.ts`](../src/debug.ts#L35) / [`src/debug-node.ts`](../src/debug-node.ts#L1) | Opt-in logging; the terminal installs the file sink, the desktop keeps `console.debug`. | Both halves. |
+| [`packages/core/src/state.ts`](../packages/core/src/state.ts#L22) | The suggestion state, generation counter, and subscriptions. | Both halves. |
+| [`packages/core/src/conversation.ts`](../packages/core/src/conversation.ts#L53) | Message selection, budgets, prompt XML, prediction parsing, and the turn key. | Both halves. |
+| [`packages/core/src/model.ts`](../packages/core/src/model.ts#L49) | Model resolution, validation, and variant selection. | Both halves. |
+| [`packages/core/src/options.ts`](../packages/core/src/options.ts#L30) | Runtime option normalization and warning messages. | Both halves. |
+| [`packages/tui/src/index.ts`](../packages/tui/src/index.ts#L22) | Terminal plugin setup, event subscriptions, decision point, accept command, and auto-submit dispatch. | TUI. |
+| [`packages/tui/src/predict.ts`](../packages/tui/src/predict.ts#L46) | Terminal helper-session calls, timeout, abort, and cleanup. | TUI. |
+| [`packages/tui/src/ui.ts`](../packages/tui/src/ui.ts#L21) | Terminal placeholder rendering and shell-mode reading. | TUI. |
+| [`packages/tui/src/editor.ts`](../packages/tui/src/editor.ts#L25) | Structural recognition of the prompt textarea. | TUI. |
+| [`packages/tui/src/auto-submit.ts`](../packages/tui/src/auto-submit.ts#L24) | One timer per ready suggestion. | TUI. |
+| [`packages/gui/src/index.ts`](../packages/gui/src/index.ts#L12) | GUI window definition, warning toasts, and controller creation. | Desktop and Web. |
+| [`packages/gui/src/controller.ts`](../packages/gui/src/controller.ts#L50) | GUI session, composer, event, and command wiring. | Desktop and Web. |
+| [`packages/gui/src/predict.ts`](../packages/gui/src/predict.ts#L43) | GUI HTTP prediction calls and cleanup. | Desktop and Web. |
+| [`packages/core/src/debug.ts`](../packages/core/src/debug.ts#L35) / [`packages/tui/src/debug-node.ts`](../packages/tui/src/debug-node.ts#L1) | Opt-in logging; the terminal installs the file sink, the GUI half keeps `console.debug`. | Both halves. |
 
-The terminal build emits top-level `src/*.ts` to `dist/`; the desktop build emits `src/gui/**/*.ts` to `gui/` as CommonJS. Host-specific code stays in its half; shared modules take plain values and host-neutral types.
+The terminal build bundles `packages/tui/src/index.ts` and the shared core into `packages/tui/dist/index.js`; the GUI build copies the manifest and locales and bundles `packages/gui/src/index.ts` with the shared core into `packages/gui/gui/index.js` as CommonJS. Host-specific code stays in its half; shared modules live in `packages/core/src` and take plain values and host-neutral types. Both packages are built from this one repository; `opencode-next-prompt-tui` carries only `dist/` and `tui.js`, and `opencode-next-prompt-gui` carries only `gui/`.
 
 ## Suggestion state machine
 
@@ -56,7 +56,7 @@ The terminal half starts a prediction from five idle signals: `session.execution
 
 The terminal half invalidates on `session.status` with `busy`, `session.execution.started`, `session.compaction.started`, `session.revert.staged`, `session.revert.committed`, `session.deleted`, and `tui.session.select`. Invalidation discards the store and calls `predictor.dispose()`, which increments the run id and aborts the active request; a late result cannot win.
 
-The desktop half watches `Sessions.Changed` and `Sessions.RoutedChanged`, plus `Server.OnEvent("session.", { server: "*" })` filtered by server id and routed session id. A non-idle status invalidates; an idle status or a completed turn requests; a route change invalidates and synchronizes the ghost text. The full event-to-action table is in [Protocol](PROTOCOL.md#desktop-server-events); the terminal table is in [Protocol](PROTOCOL.md#terminal-events).
+The GUI half watches `Sessions.Changed` and `Sessions.RoutedChanged`, plus `Server.OnEvent("session.", { server: "*" })` filtered by server id and routed session id. A non-idle status invalidates; an idle status or a completed turn requests; a route change invalidates and synchronizes the ghost text. The full event-to-action table is in the [GUI host protocol](../packages/gui/docs/protocol.md#gui-server-events); the terminal table is in the [Terminal host protocol](../packages/tui/docs/protocol.md#terminal-events).
 
 ## Decision point
 
@@ -67,7 +67,7 @@ The terminal `decisionPoint(sessionID)` returns a reason string or `undefined`:
 - forms are checked at the session's location under the `global` key and for each member session;
 - `session.pending.list(sessionID)` must be empty.
 
-Short-circuiting is deliberate: the first reason is logged, and no prediction starts when the next action is already decided. The desktop half has no permission, form, or pending lists in its window context; `statusOf(session)` is the decision point, and any non-idle status discards the suggestion.
+Short-circuiting is deliberate: the first reason is logged, and no prediction starts when the next action is already decided. The GUI half has no permission, form, or pending lists in its window context; `statusOf(session)` is the decision point, and any non-idle status discards the suggestion.
 
 Typing, focus changes, and shell mode are visibility concerns. They hide a ready suggestion but do not cancel an in-flight call or discard the store. A draft in the prompt is not a decision point either: the prediction still runs, and clearing the draft reveals it.
 
@@ -85,7 +85,7 @@ The terminal request flow is:
 
 A run id drops results from an older request, and `dispose()` increments it before aborting. There is no second attempt and no fallback to the active session or a global generate call: a suggestion that misses the decision point is worthless.
 
-The desktop request flow is:
+The GUI request flow is:
 
 1. Read the routed session; require `statusOf(session) === "idle"`.
 2. Fetch the last 30 messages with `GET /api/session/{id}/message?order=desc&limit=30` and reverse them; re-check that the route is unchanged.
@@ -121,7 +121,7 @@ Text is stripped of `<think>` blocks, ANSI escapes, and control characters. The 
 
 The `variant` option overrides a variant embedded in the model spec or agent model. `"default"` disables variants entirely. Without an explicit variant, the model's variants are sorted by `none`, `minimal`, `min`, `low`, `medium`, `high`, `xhigh`, `max`; the first is used, and unknown names sort after the known ones. A requested variant is validated when the model advertises variants; a model with no variant list accepts the request.
 
-The terminal passes `Context.data` at the session's location. The desktop builds the same `ModelCatalog` shape from `GET /api/model`, `GET /api/agent`, and the routed session's `providerId`, `modelId`, and `variant`. Both call the same resolver, so source order and error text match.
+The terminal passes `Context.data` at the session's location. The GUI half builds the same `ModelCatalog` shape from `GET /api/model`, `GET /api/agent`, and the routed session's `providerId`, `modelId`, and `variant`. Both call the same resolver, so source order and error text match.
 
 ## Terminal rendering and input
 
@@ -139,9 +139,11 @@ The accept command is registered from the `app` slot, because `context.keymap.la
 
 ## Desktop rendering and input
 
+The GUI half runs this controller in both OpenCode Desktop and OpenCode Web.
+
 `plugin.defineWindow` normalizes options, shows a warning toast for each invalid option, and warns once when `autoSubmit` is enabled. `createGuiController` obtains `Sessions`, `Server`, `Composer`, `Toast`, `Commands`, and `I18n`, creates a host signal for reactive consumers, and owns the store and predictor.
 
-`sessionKey` is `serverId\nsessionId`; the desktop store therefore distinguishes the same session id on different servers. `statusOf(session)` reads `session.status`, falling back to `session.busy`. `maybePredict` fetches messages, agents, and models over the routed session's server and directory, with a request timeout derived from `timeoutMs` and capped at 1–300 seconds.
+`sessionKey` is `serverId\nsessionId`; the GUI store therefore distinguishes the same session id on different servers. `statusOf(session)` reads `session.status`, falling back to `session.busy`. `maybePredict` fetches messages, agents, and models over the routed session's server and directory, with a request timeout derived from `timeoutMs` and capped at 1–300 seconds.
 
 `syncGhost` computes the desired ghost text as `<key> <text>`, or `<text>` alone with `showAcceptKey: false`, and writes it with `Composer.SetGhostText`; clearing uses `Composer.ClearGhostText`. The key comes from `Commands.Keybind("opencode-next-prompt.accept")`, falling back to `options.acceptKey`. Ghost text is shown only when the routed session has a `ready` suggestion, the composer is active, the session is idle, and the composer is empty. The controller keeps the last written ghost string and skips redundant writes.
 
@@ -158,7 +160,7 @@ The accept command is registered from the `app` slot, because `context.keymap.la
 | Prediction timeout | No suggestion; controller aborted; helper removed. | `failed` for the turn. |
 | Late result after invalidation | Dropped by run id, generation, or turn key. | Whatever the new state is. |
 | Helper cleanup failure | Debug line only; user-visible result unchanged. | Unchanged. |
-| Desktop create response lost | Helper may remain; late result dropped by generation. | `failed` or stale result dropped. |
+| GUI create response lost | Helper may remain; late result dropped by generation. | `failed` or stale result dropped. |
 | Auto-submit guard fails | Nothing submitted; suggestion remains `ready`. | `ready`. |
 | Missing or changed host editor/slot | Placeholder or accept may stop working; there is no fallback adapter. | Depends on the state. |
 
@@ -170,26 +172,26 @@ One call and no retry are deliberate. A prediction that arrives after the decisi
 
 The terminal renders through the placeholder because the host has no inline-hint slot. This is the strongest structural dependency in the project: the controller needs a focused multi-line textarea that accepts string placeholders, the `app` slot for the keymap layer, and `prompt.footer` for shell mode. The tests cover these shapes, and a host change that removes them requires an adapter change, not a behavior change.
 
-The desktop renders ghost text rather than a composer pill because the composer API exposes `SetGhostText` and `ClearGhostText`; the suggestion remains inline with the input. The desktop command is editable so it can fire while the composer has focus, and its `enabled` callback keeps the key from being consumed when the composer is not empty.
+The GUI half renders ghost text rather than a composer pill because the composer API exposes `SetGhostText` and `ClearGhostText`; the suggestion remains inline with the input. The GUI command is editable so it can fire while the composer has focus, and its `enabled` callback keeps the key from being consumed when the composer is not empty.
 
-`autoSubmit` stays terminal-only because the desktop API has no submit action. The desktop half reports the unsupported option instead of emulating Enter.
+`autoSubmit` stays terminal-only because the GUI composer API has no submit action. The GUI half reports the unsupported option instead of emulating Enter.
 
-The desktop GUI half is limited to the app's local server. The app loads package GUI plugins from the server it runs; a remote server's package set is not used, and the web build loads built-in plugins only. The terminal half keeps working in both cases.
+The GUI half loads from the connected server in Desktop and Web, including a remote `opencode serve` instance. Discovery, secrets, trust records, and live reloads are scoped per server, so switching servers keeps each server's package set separate. The terminal half is independent and stays active against remote servers.
 
 ## Boundaries
 
 The project does not persist suggestions. Restarting OpenCode, reloading the plugin, or switching sessions discards them; the next turn predicts again.
 
-It does not predict for multiple sessions at once. The terminal tracks the routed session or active tab; the desktop tracks `Sessions.Routed()`. A background session that becomes idle does not produce a suggestion until it is routed.
+It does not predict for multiple sessions at once. The terminal tracks the routed session or active tab; the GUI half tracks `Sessions.Routed()`. A background session that becomes idle does not produce a suggestion until it is routed.
 
 It does not retry, back off, or queue predictions. A `failed` turn is final until the conversation changes — a new turn, a cleared revert, or a compaction end — and that new turn key is predicted.
 
-The terminal half depends on host behavior that is not a stable public slot contract: placeholder semantics, the structural editor shape, the `app` slot's Solid owner, and the `prompt.footer` input. The desktop half depends on the Psychoscript contract 1.21, the `server-write` capability, and the app's own server connection.
+The terminal half depends on host behavior that is not a stable public slot contract: placeholder semantics, the structural editor shape, the `app` slot's Solid owner, and the `prompt.footer` input. The GUI half depends on Psychoscript contract 1.22, the `server-write` capability, and the connected server connection (local or remote).
 
 ## Roadmap
 
-Add desktop auto-submit if the composer API exposes a submit action. Replace the structural placeholder adapter if the host adds an inline hint slot. Keep the supported OpenCode floor at the latest host the plugin is tested against rather than adding branches for older plugin APIs.
+Add GUI auto-submit if the composer API exposes a submit action. Replace the structural placeholder adapter if the host adds an inline hint slot. Keep the supported OpenCode floor at the latest host the plugin is tested against rather than adding branches for older plugin APIs.
 
 ## References
 
-The host interfaces, event names, HTTP shapes, prompt format, and option schema are in [Protocol](PROTOCOL.md). User-visible behavior is in [User guide](SPEC.md). Build and release workflow is in [Contributing](CONTRIBUTING.md).
+The shared prompt format, parser, and option schema are in [Prediction protocol](PROTOCOL.md). Host interfaces and transport details are in the [Terminal host protocol](../packages/tui/docs/protocol.md) and [GUI host protocol](../packages/gui/docs/protocol.md). User-visible behavior is in [User guide](SPEC.md). Build and release workflow is in [Contributing](CONTRIBUTING.md).

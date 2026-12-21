@@ -1,31 +1,40 @@
-import { spawnSync } from "node:child_process"
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { escapeCjk } from "./escape.ts"
 
 /**
- * Builds the desktop half into the folder the app reads as
- * `./gui-experimental`: `plugin.toml`, `locales/`, and CommonJS JavaScript.
- * The sources stay TypeScript under `src/`; the app evaluates the emitted
- * `.js` files directly.
+ * Builds the Desktop/Web GUI package: copies the manifest and locales into
+ * `packages/gui/gui/`, injects the package version, and bundles the window
+ * entry with the shared core into `packages/gui/gui/index.js` as CommonJS.
  */
-const root = process.cwd()
-const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version: string }
-const out = join(root, "gui")
+const pkg = JSON.parse(readFileSync("packages/gui/package.json", "utf8")) as { version: string }
+const OUT = "packages/gui/gui"
 
-rmSync(out, { recursive: true, force: true })
-mkdirSync(out, { recursive: true })
+rmSync(OUT, { recursive: true, force: true })
+mkdirSync(OUT, { recursive: true })
 
-const manifest = readFileSync(join(root, "src", "gui", "plugin.toml"), "utf8").replace(
+const manifest = readFileSync("packages/gui/src/plugin.toml", "utf8").replace(
   /^version = ".*"$/m,
   `version = "${pkg.version}"`,
 )
-writeFileSync(join(out, "plugin.toml"), manifest)
-cpSync(join(root, "src", "gui", "locales"), join(out, "locales"), { recursive: true })
+writeFileSync(join(OUT, "plugin.toml"), manifest)
+cpSync("packages/gui/src/locales", join(OUT, "locales"), { recursive: true })
 
-const tsc = join(root, "node_modules", "typescript", "bin", "tsc")
-const result = spawnSync(process.execPath, [tsc, "-p", "tsconfig.gui.json"], { cwd: root, stdio: "inherit" })
-if (result.status !== 0) {
-  throw new Error(`tsc exited with ${result.status ?? "no status"}`)
+const result = await Bun.build({
+  entrypoints: ["packages/gui/src/index.ts"],
+  outdir: OUT,
+  target: "node",
+  format: "cjs",
+  external: ["@opencode/plugin", "@opencode/client"],
+  sourcemap: "none",
+})
+
+if (!result.success) {
+  for (const log of result.logs) console.error(log)
+  process.exit(1)
 }
 
-console.log("built gui/plugin.toml and gui/**/*.js")
+const bundle = join(OUT, "index.js")
+writeFileSync(bundle, escapeCjk(readFileSync(bundle, "utf8")))
+
+console.log("built packages/gui/gui/plugin.toml, locales, and index.js")
