@@ -22,8 +22,8 @@
   "peerDependencies": {
     "@opencode/client": ">=2.6.6",
     "@opencode/plugin": ">=2.6.6",
-    "@opentui/core": ">=0.9.18",
-    "@opentui/solid": ">=0.9.18"
+    "@opentui/core": ">=0.9.19",
+    "@opentui/solid": ">=0.9.19"
   },
   "peerDependenciesMeta": {
     "@opencode/client": {

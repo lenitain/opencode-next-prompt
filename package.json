@@ -17,16 +17,16 @@
     "format:check": "prettier --check \"packages/*/src/**/*.ts\" \"packages/*/test/**/*.ts\" \"tools/**/*.ts\" \"script/**/*.ts\" \"packages/gui/tsconfig.json\"",
     "prepublishOnly": "bun run check:language && bun run check:docs && bun run check && bun run format:check && bun run test && bun run compile && bun run smoke && bun run check:packages"
   },
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "devDependencies": {
     "@opencode/client": "2.6.6",
     "@opencode/plugin": "2.6.6",
-    "@opentui/core": "0.9.18",
-    "@opentui/solid": "0.9.18",
-    "@types/bun": "^1.4.5",
+    "@opentui/core": "0.9.19",
+    "@opentui/solid": "0.9.19",
+    "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
     "prettier": "^3.10.3",
-    "solid-js": "1.9.17",
-    "typescript": "6.0.3"
+    "solid-js": "1.9.21",
+    "typescript": "7.1.2"
   }
 }

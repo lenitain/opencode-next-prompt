@@ -16,7 +16,7 @@ First release of the standalone terminal package. It starts a new version line a
 ### Changed
 
 - **Bundled terminal build**: `tools/build.ts` bundles `packages/tui/src/index.ts` with the shared core into ESM `packages/tui/dist/index.js` and writes the single entry declaration `packages/tui/dist/index.d.ts`
-- **Dependencies**: `@opencode/plugin` and `@opencode/client` updated to 2.6.6; `@opentui/core` and `@opentui/solid` updated to 0.9.18; `engines.opencode` and peer dependency ranges require `>= 2.6.6` / `>= 0.9.18`. The terminal plugin API is unchanged, and structural editor compatibility remains covered by tests
+- **Dependencies**: `@opencode/plugin` and `@opencode/client` updated to 2.6.6; `@opentui/core` and `@opentui/solid` updated to 0.9.19; `engines.opencode` and peer dependency ranges require `>= 2.6.6` / `>= 0.9.19`. The terminal plugin API is unchanged, and structural editor compatibility remains covered by tests
 - **Shared prediction core**: prompt construction, parser, suggestion state, model resolution, options, errors, and debug are bundled from `packages/core`, keeping prediction behavior aligned with the GUI half
 - **Stable plugin identity**: the plugin id remains `opencode-next-prompt`, the accept command remains `opencode-next-prompt.accept`, and `autoSubmit` remains supported only in the terminal package
 

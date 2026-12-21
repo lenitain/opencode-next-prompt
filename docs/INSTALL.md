@@ -8,7 +8,7 @@ These instructions describe `0.1.0`, which ships two packages: `opencode-next-pr
 
 - OpenCode 2.6.6 or later for both packages. The packages declare this floor in `engines.opencode` and their peer dependency ranges. OpenCode 2.6.6 is required for the GUI half to load on Web and from remote servers.
 - The Rune desktop with the Psychoscript GUI contract 1.22 or later for the GUI half. The Electron desktop is not supported.
-- Bun 1.4.5 when building from a checkout. Published installs use the prebuilt output; the checkout ships `packages/tui/dist/` and `packages/gui/gui/`.
+- Bun 1.5.0 when building from a checkout. Published installs use the prebuilt output; the checkout ships `packages/tui/dist/` and `packages/gui/gui/`.
 
 ## Install from npm
 

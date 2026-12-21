@@ -106,7 +106,7 @@ The option objects are normalized once at setup. Model resolution happens per pr
 
 ## Version and security
 
-The current checkout declares `engines.opencode >= 2.6.6` and peer dependencies `@opencode/client`, `@opencode/plugin`, `@opentui/core`, and `@opentui/solid` at `>= 2.6.6`/`>= 0.9.18`. The GUI manifest targets contract 1.22 and requests `server-write`; package GUI plugins are default-deny and require the app's trust prompt for the declared capabilities. GUI plugins load in OpenCode Desktop, OpenCode Web, and Desktop connected to a remote server, isolated per server.
+The current checkout declares `engines.opencode >= 2.6.6` and peer dependencies `@opencode/client`, `@opencode/plugin`, `@opentui/core`, and `@opentui/solid` at `>= 2.6.6`/`>= 0.9.19`. The GUI manifest targets contract 1.22 and requests `server-write`; package GUI plugins are default-deny and require the app's trust prompt for the declared capabilities. GUI plugins load in OpenCode Desktop, OpenCode Web, and Desktop connected to a remote server, isolated per server.
 
 Every prediction is a child session with `permissions` denying every action. That strips tools, skills, and MCP instructions from the request; it also means the helper cannot inspect the workspace through tools. The helper inherits the parent's location through `parentID`, and `session.generate` does not write to the main conversation.
 
