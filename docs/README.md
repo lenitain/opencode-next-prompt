@@ -14,7 +14,7 @@ This index lists the canonical documentation and the package-owned files. Each f
 | --- | --- | --- |
 | [User guide](SPEC.md) | User | What the plugin shows, how to accept suggestions, options, privacy, and limits. |
 | [Install and operate](INSTALL.md) | User or operator | Requirements, installation, configuration, old-package migration, verification, upgrades, uninstallation, and troubleshooting. |
-| [Design](DESIGN.md) | Contributor | Shared core, adapter boundaries, state machine, context construction, model resolution, and failure mapping. |
+| [Design](DESIGN.md) | Contributor | Shared core, adapter boundaries, state machine, prediction instruction, and failure mapping. |
 | [Prediction protocol](PROTOCOL.md) | Plugin author or contributor | Shared suggestion state, prompt format, output parser, option schema, and version and security rules. |
 | [Terminal host protocol](../packages/tui/docs/protocol.md) | Terminal plugin author or contributor | Terminal context, events, slots and keymap, placeholder contract, and session calls. |
 | [GUI host protocol](../packages/gui/docs/protocol.md) | GUI plugin author or contributor | Psychoscript manifest, services, accept command, HTTP calls, and server events. |

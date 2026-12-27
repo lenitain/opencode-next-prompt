@@ -16,7 +16,7 @@ OpenCode adds the package to `~/.config/opencode/cli.json`. The terminal half st
 
 ## Quick start
 
-After a reply, the prompt shows `[→] suggestion`. Press the accept key while the prompt is empty and focused to fill it in. `autoSubmit` is supported in this package.
+After a reply, the prompt shows `[→] suggestion`. Press the accept key while the prompt is empty and focused to fill it in. Suggestions are never sent automatically.
 
 A minimal `cli.json` entry:
 
@@ -34,7 +34,7 @@ A minimal `cli.json` entry:
 }
 ```
 
-Predictions send the recent conversation to the prediction model. Use a local or trusted provider for sensitive projects.
+Predictions send the session's complete history to the session's own model and provider. Use a local or trusted provider for sensitive projects.
 
 ## Documentation
 

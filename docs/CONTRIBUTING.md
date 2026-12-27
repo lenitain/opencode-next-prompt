@@ -17,13 +17,13 @@ Source, comments, tests, fixtures, docs, and user-visible strings must not conta
 | Path | Contents |
 | --- | --- |
 | `packages/core/src/state.ts` | Turn-keyed suggestion store and subscriptions. |
-| `packages/core/src/conversation.ts` | Message selection, budgets, prompt XML, turn key, and output parser. |
-| `packages/core/src/model.ts` | Model resolution, validation, and variant selection. |
+| `packages/core/src/conversation.ts` | Prediction prompt, turn key, reply check, and output parser. |
 | `packages/core/src/options.ts` | Runtime option normalization and warnings. |
-| `packages/tui/src/index.ts` | Terminal plugin definition, event subscriptions, decision point, accept command, and auto-submit dispatch. |
-| `packages/tui/src/predict.ts` | Terminal helper-session transport. |
+| `packages/core/src/usage.ts` | Prediction usage summary for diagnostics. |
+| `packages/core/src/errors.ts` | Error text extraction. |
+| `packages/tui/src/index.ts` | Terminal plugin definition, event subscriptions, decision point, and accept command. |
+| `packages/tui/src/predict.ts` | Terminal `session.generate` transport. |
 | `packages/tui/src/ui.ts`, `packages/tui/src/editor.ts` | Placeholder rendering, prompt mode, and structural editor access. |
-| `packages/tui/src/auto-submit.ts` | Inactivity timer. |
 | `packages/tui/src/debug-node.ts`, `packages/core/src/debug.ts` | Terminal file sink and platform-neutral logging. |
 | `packages/gui/src/` | GUI window half, controller, transport, manifest source, and locales. |
 | `packages/core/test/`, `packages/tui/test/`, `packages/gui/test/` | Integration tests for the shared core, terminal half, and GUI half. |
@@ -71,9 +71,9 @@ GUI authoring declarations come from the installed `@opencode/plugin` package un
 
 ## Tests
 
-Tests are integration-oriented and treat each half as a black box. `packages/tui/test/plugin.test.ts` drives the terminal plugin through a fake context: events, slots, keymap layers, editor shapes, dialogs, queued messages, model catalogs, and helper calls. `packages/gui/test/gui.test.ts` drives the GUI controller through fake `Sessions`, `Server`, `Composer`, signals, and services. `packages/core/test/conversation.test.ts`, `model.test.ts`, and `options.test.ts` cover the shared core directly.
+Tests are integration-oriented and treat each half as a black box. `packages/tui/test/plugin.test.ts` drives the terminal plugin through a fake context: events, slots, keymap layers, editor shapes, dialogs, queued messages, and `session.generate` calls. `packages/gui/test/gui.test.ts` drives the GUI controller through fake `Sessions`, `Server`, `Composer`, signals, and services. `packages/core/test/conversation.test.ts` and `options.test.ts` cover the shared core directly.
 
-Add a test at the behavior level when changing eligibility, invalidation, acceptance, placeholder restoration, model selection, or prompt/output shaping. Do not assert on private state or subscribe to the store to reconstruct what the host would see; assert on the host calls and visible output.
+Add a test at the behavior level when changing eligibility, invalidation, acceptance, placeholder restoration, the prompt, or output shaping. Do not assert on private state or subscribe to the store to reconstruct what the host would see; assert on the host calls and visible output.
 
 The terminal tests set `NEXT_PROMPT_DEBUG` and a temporary debug file so swallowed prediction errors surface. They use structural editor lookalikes rather than `@opentui/core` instances, because the plugin must work against the host's separate copy of the package.
 
@@ -84,12 +84,12 @@ The terminal half depends on host shapes that are not a public slot contract; th
 - the prompt is a multi-line textarea with a writable string placeholder; a single-line `InputRenderable` carries `maxLength` and must be rejected;
 - the keymap layer is registered from the `app` slot, because `context.keymap.layer` needs a live Solid owner inside the component tree;
 - shell mode is read from the `prompt.footer` input, not from the keymap mode;
-- the decision point mirrors the session view's permission scope: a child checks its own permission, a root checks its family;
-- acceptance and auto-submit share the decision-point gate, but only acceptance checks keymap mode `base`.
+- the decision point accepts only an idle root session (no `parentID`); child/subagent sessions are skipped, and permission/form checks cover a root's whole family, matching the session view;
+- acceptance checks the decision-point gate and keymap mode `base`.
 
 The GUI half depends on contract 1.22, `server-write`, the window services listed in the [GUI host protocol](../packages/gui/docs/protocol.md#gui-services), the command id prefix `<plugin>.<id>`, and the manifest `os` platform gate (including `web` for the browser build). OpenCode Desktop and Web load package GUI plugins from the connected server, including remote servers, isolated per server.
 
-Changing a shared module requires checking both host adapters. A change to the prompt, store, or model resolver that only runs in tests is not enough.
+Changing a shared module requires checking both host adapters. A change to the prompt, store, or parser that only runs in tests is not enough.
 
 ## Release
 

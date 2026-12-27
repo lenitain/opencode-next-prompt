@@ -82,44 +82,24 @@ Options go under the object form of the package entry. The same shape works in `
       "options": {
         "acceptKey": "right",
         "showAcceptKey": true,
-        "timeoutMs": 20000,
-        "model": "my-provider/fast-model",
-        "variant": "low",
-        "includeToolContext": false,
-        "autoSubmit": false,
-        "autoSubmitDelayMs": 30000
+        "timeoutMs": 20000
       }
     }
   ]
 }
 ```
 
-For the GUI half, use `"package": "opencode-next-prompt-gui"` in `opencode.json(c)`. Each package entry has its own options; `autoSubmit` and `autoSubmitDelayMs` apply only to the terminal half.
+For the GUI half, use `"package": "opencode-next-prompt-gui"` in `opencode.json(c)`. Each package entry has its own options.
 
-`acceptKey`, `showAcceptKey`, `timeoutMs`, `includeToolContext`, `autoSubmit`, and `autoSubmitDelayMs` have defaults; `model` and `variant` are optional. Invalid option types and ranges fall back to the default and produce a warning toast; a model or variant that fails validation during a prediction produces an error toast. The option table and validation rules are in [Protocol](PROTOCOL.md#options); the user-facing effects are in [User guide](SPEC.md#configuration).
+`acceptKey`, `showAcceptKey`, and `timeoutMs` have defaults. Invalid option types and ranges fall back to the default and produce a warning toast. The option table and validation rules are in [Protocol](PROTOCOL.md#options); the user-facing effects are in [User guide](SPEC.md#configuration).
 
-To choose a prediction model without repeating the option, configure an agent in `opencode.json(c)`:
-
-```jsonc
-{
-  "agents": {
-    "next-prompt": {
-      "model": "my-provider/fast-model",
-      "hidden": true
-    }
-  }
-}
-```
-
-The model chain is `model` option, `next-prompt` agent, `title` agent, then the session model. A non-free model is required for OpenCode Zen; see [Limits](SPEC.md#limits).
+Keys from older versions (`model`, `variant`, `context`, `includeToolContext`, `autoSubmit`, `autoSubmitDelayMs`) are ignored; predictions always use the session's own model, variant, and complete history, and only root sessions are sampled.
 
 ## Desktop and Web loading
 
 OpenCode Desktop lists package plugins under **Settings > Extensions > Plugins** for the selected server. The first run asks for trust and shows the requested `server-write` capability; accept it to load the plugin. The plugin's switch turns off only its GUI half, and **Reload** loads it again after a failure. Remove the package from `opencode.json(c)` or prefix the entry with `-` to turn off the whole plugin.
 
 The GUI half loads in the native Desktop app, in the browser Web build served by OpenCode, and against remote `opencode serve` instances. Discovery, secrets, and live reloads are scoped to the active server; switches between servers keep each server's plugin records separate. The plugin must be configured in the global `opencode.json(c)` of the machine running the app or in the active local project's `opencode.json(c)` for that server.
-
-`autoSubmit` is not supported in the GUI half; enabling it shows the toast `autoSubmit is only available in the terminal UI.` and leaves the option inactive.
 
 ## Verify
 
@@ -133,7 +113,7 @@ For diagnostics:
 NEXT_PROMPT_DEBUG=1 opencode
 ```
 
-The terminal writes to `$TMPDIR/opencode-next-prompt.log`, rotates at 1 MB to `.log.1`, and accepts `NEXT_PROMPT_DEBUG_FILE` as an override. The GUI half writes to the window console. Logs contain session and model identifiers, lengths, and error messages; they do not contain transcript text.
+The terminal writes to `$TMPDIR/opencode-next-prompt.log`, rotates at 1 MB to `.log.1`, and accepts `NEXT_PROMPT_DEBUG_FILE` as an override. The GUI half writes to the window console. Logs contain session identifiers, lengths, error messages, and generate usage; they do not contain message or tool text.
 
 ## Upgrade
 
@@ -177,29 +157,20 @@ The desktop plugin switch only hides the GUI half; removing the config entry uni
 
 ## Troubleshooting
 
-### Both packages
-
-| Symptom | Check |
-| --- | --- |
-| `model config error` toast | Fix the provider, model id, or variant. The toast lists available providers, models, or variants when the catalog supplies them. A bare model id must be unique across providers or resolve through the session provider. |
-| Free Zen model produces no suggestion | The Zen free-tier gateway rejects the prediction request; configure a non-free prediction model. See [Limits](SPEC.md#limits). |
-
 ### Terminal
 
 | Symptom | Check |
 | --- | --- |
-| No suggestion in the terminal | `opencode-next-prompt-tui` must be in `cli.json` or a discovered local plugin directory, and the session must be idle, with no permission or form dialog and no queued message. The latest user message must have an assistant reply. A model error toast means the configured model is invalid. A timeout or failure leaves the turn without a suggestion by design. |
+| No suggestion in the terminal | `opencode-next-prompt-tui` must be in `cli.json` or a discovered local plugin directory, and the session must be an idle root session, with no permission or form dialog and no queued message. Child/subagent sessions are skipped. The latest user message must have an assistant reply. The model must return valid `{"suggestion": string \| null}` JSON within the size limit; malformed output, a timeout, or a failure leaves the turn without a suggestion by design. |
 | Terminal package reported as failed or missing | A TUI-only package cannot be loaded from `opencode.json(c)`. Remove the old `opencode-next-prompt` entry or the new TUI entry from `opencode.json(c)` and put `opencode-next-prompt-tui` in `cli.json`. |
 | Suggestion disappears while typing | Expected. Typing, dialog focus, and shell mode hide it; clear the prompt, close the dialog, or leave shell mode to show it again. |
 | Accept key moves the cursor instead of filling the prompt | The command is enabled only while the prompt is empty, focused, in normal keymap mode, and not in shell mode. A non-empty prompt keeps the key's normal behavior. |
-| `autoSubmit` never submits | Any keypress or paste cancels the timer for that suggestion. The prompt must be focused and empty when the timer fires, and `autoSubmit` is terminal-only. |
 
 ### Desktop and Web
 
 | Symptom | Check |
 | --- | --- |
-| No ghost text in Desktop or Web | `opencode-next-prompt-gui` must be in the connected server's global or active local project `opencode.json(c)`, the plugin must be trusted and enabled for that server, the composer must be active and empty, and the session idle. OpenCode must be 2.6.6 or later. |
-| GUI shows the `autoSubmit` warning | Expected: the composer API has no submit action. Use the terminal half for `autoSubmit`. |
+| No ghost text in Desktop or Web | `opencode-next-prompt-gui` must be in the connected server's global or active local project `opencode.json(c)`, the plugin must be trusted and enabled for that server, the composer must be active and empty, and the routed session must be an idle root session. Child/subagent sessions are skipped. OpenCode must be 2.6.6 or later. |
 
 ## Next
 

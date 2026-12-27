@@ -1,8 +1,7 @@
-import type { AgentInfo, ModelInfo, ProviderInfo, SessionMessageInfo } from "@opencode/client"
-import { buildPrompt, collectConversation, lastTurnKey } from "@opencode-next-prompt/core/conversation"
+import type { SessionMessageInfo } from "@opencode/client"
+import { buildPrompt, lastTurnKey, latestTurnHasReply } from "@opencode-next-prompt/core/conversation"
 import { debug } from "@opencode-next-prompt/core/debug"
 import { errorMessage } from "@opencode-next-prompt/core/errors"
-import { NEXT_PROMPT_AGENT_IDS, resolvePredictionModel, type ModelCatalog } from "@opencode-next-prompt/core/model"
 import type { Options } from "@opencode-next-prompt/core/options"
 import { createSuggestionStore, type SuggestionState } from "@opencode-next-prompt/core/state"
 import { createGuiPredictor, payload } from "./predict.ts"
@@ -42,16 +41,16 @@ export type GuiController = {
 
 /**
  * The GUI half of the suggestion state machine (Desktop and Web). It watches
- * the routed session through the app's `Sessions` service, predicts one turn
- * in a disposable helper session over `Server.RequestAsync`, and renders the
- * suggestion as inline composer ghost text. The accept command fills the
- * active composer, leaving the suggestion ready.
+ * the routed session through the app's `Sessions` service, requests one
+ * prediction through `session.generate` on the routed session over
+ * `Server.RequestAsync`, and renders the suggestion as inline composer ghost
+ * text. The accept command fills the active composer, leaving the suggestion
+ * ready.
  */
 export function createGuiController(ctx: WindowContext, options: Options): GuiController {
   const sessions = ctx.GetService("Sessions")
   const server = ctx.GetService("Server")
   const composer = ctx.GetService("Composer")
-  const toast = ctx.GetService("Toast")
   const commands = ctx.GetService("Commands")
   const i18n = ctx.GetService("I18n")
 
@@ -90,26 +89,6 @@ export function createGuiController(ctx: WindowContext, options: Options): GuiCo
     return Array.isArray(messages) ? [...messages].reverse() : []
   }
 
-  async function fetchAgents(session: Session): Promise<AgentInfo[]> {
-    const response = await server.RequestAsync("GET", "/api/agent", undefined, {
-      server: session.serverId,
-      directory: session.directory,
-      timeout: requestTimeout(),
-    })
-    const agents = payload<AgentInfo[]>(response)
-    return Array.isArray(agents) ? agents : []
-  }
-
-  async function fetchModels(session: Session): Promise<ModelInfo[]> {
-    const response = await server.RequestAsync("GET", "/api/model", undefined, {
-      server: session.serverId,
-      directory: session.directory,
-      timeout: requestTimeout(),
-    })
-    const models = payload<ModelInfo[]>(response)
-    return Array.isArray(models) ? models : []
-  }
-
   function requestTimeout(): number {
     return Math.max(1, Math.min(300, Math.ceil(options.timeoutMs / 1000)))
   }
@@ -129,6 +108,10 @@ export function createGuiController(ctx: WindowContext, options: Options): GuiCo
     const key = sessionKey(session)
     if (statusOf(session) !== "idle") {
       debug("skip", "session not idle")
+      return
+    }
+    if (session.parentId) {
+      debug("skip", "child session")
       return
     }
 
@@ -158,56 +141,11 @@ export function createGuiController(ctx: WindowContext, options: Options): GuiCo
       invalidate()
     }
 
-    const conversation = collectConversation(messages, options.includeToolContext)
-    if (conversation.turns.at(-1)?.role !== "assistant") {
+    if (!latestTurnHasReply(messages)) {
       debug("skip", "no assistant reply")
       return
     }
 
-    const [agents, available] = await Promise.all([
-      fetchAgents(session).catch((error) => {
-        debug("agent fetch failed", errorMessage(error))
-        return [] as AgentInfo[]
-      }),
-      fetchModels(session).catch((error) => {
-        debug("model fetch failed", errorMessage(error))
-        return [] as ModelInfo[]
-      }),
-    ])
-    const afterAgents = routed()
-    if (disposed || !afterAgents || sessionKey(afterAgents) !== key) return
-
-    const providers = [
-      ...new Map(
-        available.map((model) => [model.providerID, { id: model.providerID } as ProviderInfo] as const),
-      ).values(),
-    ]
-    const catalog: ModelCatalog = {
-      location: {
-        model: { list: () => (available.length > 0 ? available : undefined) },
-        provider: { list: () => (providers.length > 0 ? providers : undefined) },
-        agent: { list: () => agents },
-      },
-    }
-    const resolution = resolvePredictionModel({
-      spec: options.model,
-      variant: options.variant,
-      sessionModel:
-        session.providerId && session.modelId
-          ? { providerID: session.providerId, id: session.modelId, variant: session.variant }
-          : undefined,
-      data: catalog,
-      location: { directory: session.directory },
-    })
-    if (resolution.issue) {
-      toast.Show({ title: "next-prompt", description: resolution.issue, variant: "error", duration: 8_000 })
-      return
-    }
-    if (resolution.warning) {
-      toast.Show({ title: "next-prompt", description: resolution.warning, variant: "default", duration: 8_000 })
-    }
-
-    const agent = agents.find((item) => NEXT_PROMPT_AGENT_IDS.includes(item.id))?.id
     const generation = store.beginPredict(key, turnKey)
     if (generation === null) {
       debug("skip", "store busy")
@@ -215,15 +153,14 @@ export function createGuiController(ctx: WindowContext, options: Options): GuiCo
     }
 
     try {
-      debug("predicting", { sessionID: session.id, model: resolution.model, agent })
+      debug("predicting", { sessionID: session.id })
       const result = await predictor.predict({
         session,
-        prompt: buildPrompt(conversation),
-        ...(agent ? { agent } : {}),
-        ...(resolution.model ? { model: resolution.model } : {}),
+        prompt: buildPrompt(),
         timeoutMs: options.timeoutMs,
       })
       if (disposed) return
+      debug("predict result", { length: result.text?.length ?? 0 })
       store.settle(generation, turnKey, result.text)
     } catch (error) {
       debug("prediction failed", errorMessage(error))
@@ -241,6 +178,7 @@ export function createGuiController(ctx: WindowContext, options: Options): GuiCo
     if (current.kind !== "ready" || current.sessionID !== sessionKey(session)) return false
     if (!composer.Active()) return false
     if (statusOf(session) !== "idle") return false
+    if (session.parentId) return false
     return composer.Text() === ""
   }
 

@@ -3,12 +3,10 @@ import { Plugin } from "@opencode/plugin/tui"
 import type { Context, KeymapLayer } from "@opencode/plugin/tui/context"
 import { createSuggestionStore } from "@opencode-next-prompt/core/state"
 import { createPredictor } from "./predict.ts"
-import { createAutoSubmit, type AutoSubmitSuggestion } from "./auto-submit.ts"
 import { createPlaceholderController, createPromptMode } from "./ui.ts"
 import { asPromptTextarea } from "./editor.ts"
 import { normalizeOptions } from "@opencode-next-prompt/core/options"
-import { NEXT_PROMPT_AGENT_IDS, resolvePredictionModel } from "@opencode-next-prompt/core/model"
-import { buildPrompt, collectConversation, lastTurnKey } from "@opencode-next-prompt/core/conversation"
+import { buildPrompt, lastTurnKey, latestTurnHasReply } from "@opencode-next-prompt/core/conversation"
 import { debug } from "@opencode-next-prompt/core/debug"
 import { errorMessage } from "@opencode-next-prompt/core/errors"
 
@@ -30,8 +28,6 @@ const opencodeNextPrompt = Plugin.define({
     const store = createSuggestionStore()
     let disposed = false
     let activeSessionID: string | undefined = currentSessionID()
-    let reportedModelIssue: string | undefined
-    let reportedModelWarning: string | undefined
 
     const promptMode = createPromptMode(context, () => currentSessionID())
     const placeholder = createPlaceholderController({
@@ -44,13 +40,6 @@ const opencodeNextPrompt = Plugin.define({
       blocker: decisionPoint,
     })
     const predictor = createPredictor(context.client, { timeoutMs: options.timeoutMs })
-    const autoSubmit = options.autoSubmit
-      ? createAutoSubmit({
-          delayMs: options.autoSubmitDelayMs,
-          store,
-          submit: (suggestion) => runAutoSubmit(suggestion),
-        })
-      : undefined
 
     function currentSessionID(): string | undefined {
       const route = context.ui.router.current()
@@ -67,18 +56,18 @@ const opencodeNextPrompt = Plugin.define({
     }
 
     /**
-     * A prediction is valid once the turn is over and no other action is
-     * already decided. Typing, focus, and shell mode are visibility concerns,
-     * not conversation state: they hide the suggestion, they never destroy it.
-     * The session view shows a child's own permission but a root's whole
-     * family, so the check mirrors that scope instead of one list.
+     * A prediction is valid once the turn is over, the session is a root
+     * session, and no other action is already decided. Child sessions belong
+     * to subagents, so only a root is sampled. Typing, focus, and shell mode
+     * are visibility concerns, not conversation state: they hide the
+     * suggestion, they never destroy it. The session view shows a root's whole
+     * family, so permission and form checks cover the same members.
      */
     function decisionPoint(sessionID: string): string | undefined {
       if (context.data.session.status(sessionID) !== "idle") return "session not idle"
       const session = context.data.session.get(sessionID)
-      const members = session?.parentID
-        ? [sessionID]
-        : [...new Set([sessionID, ...context.data.session.family(sessionID)])]
+      if (session?.parentID) return "child session"
+      const members = [...new Set([sessionID, ...context.data.session.family(sessionID)])]
       if (members.some((id) => (context.data.session.permission.list(id)?.length ?? 0) > 0)) return "permission pending"
       const location = session?.location ?? context.location
       if ((context.data.session.form.list("global", location)?.length ?? 0) > 0) return "form pending"
@@ -96,23 +85,9 @@ const opencodeNextPrompt = Plugin.define({
       const current = currentSessionID()
       if (current !== activeSessionID) {
         activeSessionID = current
-        resetIssues()
         invalidate()
       }
       return current
-    }
-
-    function resetIssues(): void {
-      reportedModelIssue = undefined
-      reportedModelWarning = undefined
-    }
-
-    function showModelNotice(message: string, variant: "error" | "warning"): void {
-      const previous = variant === "error" ? reportedModelIssue : reportedModelWarning
-      if (previous === message) return
-      if (variant === "error") reportedModelIssue = message
-      else reportedModelWarning = message
-      context.ui.toast.show({ variant, title: "next-prompt", message, duration: 8_000 })
     }
 
     /** The conversation changed: the suggestion for the old turn is stale. */
@@ -151,35 +126,10 @@ const opencodeNextPrompt = Plugin.define({
         invalidate()
       }
 
-      const conversation = collectConversation(messages, options.includeToolContext)
-      if (conversation.turns.at(-1)?.role !== "assistant") {
+      if (!latestTurnHasReply(messages)) {
         debug("skip", "no assistant reply")
         return
       }
-
-      const session = context.data.session.get(sessionID)
-      const location = session?.location ?? context.location
-      const resolution = resolvePredictionModel({
-        spec: options.model,
-        variant: options.variant,
-        sessionModel: session?.model,
-        data: context.data,
-        location,
-      })
-      if (resolution.issue) {
-        showModelNotice(resolution.issue, "error")
-        return
-      }
-      reportedModelIssue = undefined
-      if (resolution.warning) showModelNotice(resolution.warning, "warning")
-      else reportedModelWarning = undefined
-
-      const selected = resolution.model
-        ? { providerID: resolution.model.providerID, id: resolution.model.id, variant: resolution.model.variant }
-        : undefined
-      const agent = (context.data.location.agent?.list(location) ?? []).find((item) =>
-        NEXT_PROMPT_AGENT_IDS.includes(item.id),
-      )?.id
 
       const generation = store.beginPredict(sessionID, turnKey)
       if (generation === null) {
@@ -188,13 +138,8 @@ const opencodeNextPrompt = Plugin.define({
       }
 
       try {
-        debug("predicting", { sessionID, model: selected, source: resolution.model?.source, agent })
-        const result = await predictor.predict({
-          sessionID,
-          prompt: buildPrompt(conversation),
-          ...(agent ? { agent } : {}),
-          ...(selected ? { model: selected } : {}),
-        })
+        debug("predicting", { sessionID })
+        const result = await predictor.predict({ sessionID, prompt: buildPrompt() })
         debug("predict result", { ok: result.ok, length: result.ok ? (result.text?.length ?? 0) : -1 })
         store.settle(generation, turnKey, result.ok ? result.text : null)
       } catch (error) {
@@ -205,8 +150,8 @@ const opencodeNextPrompt = Plugin.define({
 
     // The app slot outlives individual prompt editors. Resolve the recipient when
     // the key is dispatched, since navigation can replace the focused editor.
-    // The same gate as auto-submit keeps a ready suggestion from writing into
-    // a permission/form textarea or a shell command.
+    // The decision-point gate keeps a ready suggestion from writing into a
+    // permission/form textarea or a shell command.
     function suggestionToAccept() {
       const current = store.read()
       if (current.kind !== "ready" || current.sessionID !== currentSessionID()) return
@@ -240,60 +185,6 @@ const opencodeNextPrompt = Plugin.define({
       }, 0)
     }
 
-    /**
-     * The inactivity timer fired: submit only if the suggestion is still the
-     * current turn's, the prompt is focused, empty, and in normal mode, and no
-     * dialog or queued message has decided the next action in the meantime.
-     */
-    function runAutoSubmit(suggestion: AutoSubmitSuggestion): void {
-      if (disposed) return
-      const current = store.read()
-      if (
-        current.kind !== "ready" ||
-        current.sessionID !== suggestion.sessionID ||
-        current.turnKey !== suggestion.turnKey
-      ) {
-        debug("auto submit skipped", "suggestion changed")
-        return
-      }
-      if (suggestion.sessionID !== currentSessionID()) {
-        debug("auto submit skipped", "session changed")
-        return
-      }
-      const blocker = decisionPoint(suggestion.sessionID)
-      if (blocker) {
-        debug("auto submit skipped", blocker)
-        return
-      }
-      if (promptMode.isShell()) {
-        debug("auto submit skipped", "shell mode")
-        return
-      }
-      const editor = focusedPrompt()
-      if (!editor) {
-        debug("auto submit skipped", "prompt not focused")
-        return
-      }
-      if (editor.plainText !== "") {
-        debug("auto submit skipped", "prompt not empty")
-        return
-      }
-
-      debug("auto submitting", { sessionID: suggestion.sessionID, length: suggestion.text.length })
-      editor.insertText(suggestion.text)
-      editor.invalidateIntrinsicSize()
-      editor.gotoBufferEnd()
-      context.renderer.requestRender()
-      try {
-        // `prompt.submit` is the host command behind Enter. Dispatch is the
-        // same path the `tui.command.execute` event uses, so the host flushes
-        // the editor into its prompt state and sends it like a normal turn.
-        context.keymap.dispatch("prompt.submit")
-      } catch (error) {
-        debug("auto submit dispatch failed", errorMessage(error))
-      }
-    }
-
     // The accept command itself; registered from the app slot render below
     // (keymap layers need a live solid owner — see the slot comment).
     const acceptLayer = (): KeymapLayer => ({
@@ -311,17 +202,6 @@ const opencodeNextPrompt = Plugin.define({
     })
 
     placeholder.start()
-
-    // Any keyboard or paste activity means the user is present: never submit
-    // on their behalf for this suggestion. The timer is armed when the
-    // suggestion becomes ready, so a keystroke before that is irrelevant.
-    const keyInput = options.autoSubmit ? context.renderer.keyInput : undefined
-    const onUserActivity = (): void => autoSubmit?.cancel("user activity")
-    if (autoSubmit) {
-      keyInput?.on("keypress", onUserActivity)
-      keyInput?.on("paste", onUserActivity)
-      autoSubmit.start()
-    }
 
     // `context.keymap.layer` resolves through useContext, so it needs an
     // active solid owner under the host's Keymap.Provider. Plugin setup runs
@@ -414,7 +294,6 @@ const opencodeNextPrompt = Plugin.define({
     unsubscribers.push(
       context.data.on("tui.session.select", () => {
         activeSessionID = currentSessionID()
-        resetIssues()
         invalidate()
       }),
     )
@@ -422,9 +301,6 @@ const opencodeNextPrompt = Plugin.define({
     return () => {
       disposed = true
       for (const off of unsubscribers) off()
-      keyInput?.off("keypress", onUserActivity)
-      keyInput?.off("paste", onUserActivity)
-      autoSubmit?.dispose()
       placeholder.dispose()
       promptMode.dispose()
       disposeSlot()

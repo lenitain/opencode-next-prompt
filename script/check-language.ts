@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
 const ROOT = process.cwd()
-const IGNORED_DIRECTORIES = new Set([".git", ".jj", "node_modules"])
+const IGNORED_DIRECTORIES = new Set([".git", ".jj", "node_modules", "notes"])
 const BANNED = /[\p{Script=Han}\u3000-\u303f\uff00-\uffef]/u
 
 const files: string[] = []

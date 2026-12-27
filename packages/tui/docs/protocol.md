@@ -7,12 +7,11 @@ This document owns the OpenCode terminal host surface for `opencode-next-prompt-
 | Context member | Used for |
 | --- | --- |
 | `options` | Untrusted plugin options, normalized by `normalizeOptions`. |
-| `data.session` | Session status, messages, family, permissions, forms, pending messages, and location. |
-| `data.location` | Agent, model, and provider lists. |
+| `data.session` | Session status, messages, `parentID`, family, permissions, forms, pending messages, and location. |
 | `data.on` | Session and TUI events. |
-| `client.session` | Helper creation, generation, and removal. |
-| `renderer` | Focused editor, `focused_editor` and `frame` events, render requests, and key input. |
-| `keymap` | Current mode, layer registration, and command dispatch. |
+| `client.session` | Source-session generation. |
+| `renderer` | Focused editor, `focused_editor` and `frame` events, and render requests. |
+| `keymap` | Current mode and layer registration. |
 | `ui` | Router, tabs, slots, and toasts. |
 | `location` | Fallback workspace location when a session has none. |
 
@@ -34,7 +33,7 @@ The plugin subscribes to these events and filters them to the current session (t
 | `session.revert.cleared` | `sessionID` | Requests a prediction. |
 | `session.idle` | `sessionID` | Requests a prediction when the status event is missing. |
 | `session.deleted` | `sessionID` | Invalidates when it is the current or last active session. |
-| `tui.session.select` | none | Updates the active session, resets model notices, and invalidates. |
+| `tui.session.select` | none | Updates the active session and invalidates. |
 
 `syncActiveSession` runs on the current-session path before the action. A route change without an event is detected on the next prediction attempt, which updates the active session and invalidates.
 
@@ -58,8 +57,6 @@ The keymap layer has `priority: 1000` and one command:
 | `enabled` | A `ready` suggestion for the current session, keymap mode `base`, no decision-point blocker, not shell mode, and a focused empty prompt. |
 | `run` | Inserts the text, schedules an intrinsic-size invalidation, moves to the end of the buffer, requests a render, and returns `undefined`; returns `false` when no suggestion is acceptable. |
 
-`autoSubmit` dispatches the host command `prompt.submit` after inserting a ready suggestion, which is the same path the `tui.command.execute` event uses.
-
 The placeholder contract is a writable `placeholder: string | null` on the focused editor. The plugin writes ` [<key>] <text>` and saves the host's previous value. The editor is recognized by structure:
 
 | Member | Requirement |
@@ -78,12 +75,10 @@ The placeholder contract is a writable `placeholder: string | null` on the focus
 
 | Call | Request | Response and timing |
 | --- | --- | --- |
-| `client.session.create` | `{ parentID, title: "next-prompt-suggestion", agent?, model?, permissions: [{ action: "*", resource: "*", effect: "deny" }] }` | `{ id }`; receives the prediction `AbortSignal`. |
-| `client.session.generate` | `{ sessionID: helperID, prompt }` | `{ text }`; receives the same signal. |
-| `client.session.remove` | `{ sessionID: helperID }` | No value; 5-second timeout; failures are logged. |
+| `client.session.generate` | `{ sessionID, prompt }` | `{ text, tokens, cost }`; receives the prediction `AbortSignal`. |
 
-The request is raced against `options.timeoutMs`; the timeout aborts the controller and returns `{ ok: false }`. A run counter increments on every prediction and on `dispose`; a result from an older run is dropped. The helper is removed in `finally`, including after a late create or an aborted generate. `session.generate` writes no messages to the main session and emits no execution events.
+Only an idle root session is sampled: `decisionPoint` returns `child session` when `data.session.get(sessionID).parentID` is set, so a child/subagent session gets no request or suggestion. The request is raced against `options.timeoutMs`; the timeout aborts the controller and returns `{ ok: false }`. A run counter increments on every prediction and on `dispose`; a result from an older run is dropped. `session.generate` writes no messages to the main session and emits no execution events. It uses the session's complete history, instructions, tools, model, agent, and variant, so the request shares the next turn's cacheable prefix and performs one model call without executing tools. The response `text` goes through the shared strict JSON parser (64 KiB response cap and 240-character suggestion limit; see [Prediction protocol](../../../docs/PROTOCOL.md#output-parsing)). The transport logs `tokens`, `cost`, and cache read/write counts to the debug log without message or tool text.
 
 ## Implementation
 
-Terminal setup and events: [`packages/tui/src/index.ts`](../src/index.ts#L22). Terminal transport: [`packages/tui/src/predict.ts`](../src/predict.ts#L46).
+Terminal setup and events: [`packages/tui/src/index.ts`](../src/index.ts#L20). Terminal transport: [`packages/tui/src/predict.ts`](../src/predict.ts#L37).

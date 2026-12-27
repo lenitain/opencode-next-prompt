@@ -4,6 +4,34 @@ All notable changes to `opencode-next-prompt-gui` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Predictions now run on the focused root session with a strict JSON suggestion contract. The custom prediction model and agent overrides, `includeToolContext`, and `autoSubmit` are removed; existing configurations that still set those keys keep working with the keys ignored.
+
+### Added
+
+- **Predictions on the source session**: each prediction posts `POST /api/session/{id}/generate` for the routed root session. The request carries the session's complete history, instructions, tools, model, agent, and variant, so its prompt prefix matches the next turn and the provider can reuse its prompt cache. No helper session is created or deleted, and the `/api/model` and `/api/agent` catalog requests are gone; each prediction's tokens and cost count toward the source session's totals
+- **Strict JSON suggestion contract**: the model answers one JSON object `{"suggestion": "<message>"}` or `{"suggestion": null}`. The parser accepts only that object, trims the string, requires a non-empty value of at most 240 Unicode code points, rejects control characters and Unicode line separators, and caps the raw response at 64 KiB. A `null` suggestion, malformed output, or an oversized response leaves the turn without a suggestion
+- **Prediction usage diagnostics**: the debug log records the generate call's input, output, reasoning, and cache read/write token counts plus cost, without message or tool text, through the shared `packages/core/src/usage.ts`
+
+### Changed
+
+- **Prediction prompt**: the instruction asks the model to predict the user's next message from the whole conversation, prefer operations on material the assistant already produced when the conversation supports it, keep the message to one line of at most 240 characters, and return the JSON object without calling tools. The embedded `<transcript>`, XML escaping, transcript budgets, code collapsing, tool facts, and the `NO_SUGGESTION` convention are gone
+- **Eligibility**: only an idle root session is sampled; a routed session with `parentId` skips prediction and disables acceptance. `latestTurnHasReply` requires a non-empty assistant text reply after the latest user message with text
+- **Options**: only `acceptKey`, `showAcceptKey`, and `timeoutMs` remain. `model`, `variant`, `includeToolContext`, `autoSubmit`, and `autoSubmitDelayMs` are ignored without warnings
+- **Transport**: failed generate responses log the server's error message, and the generation counter still drops late results from an older prediction. The app owns request timeouts; there is no client-side abort
+- **Privacy and accounting**: each prediction sends the session's complete history, tool output, and file contents to the session's own model and provider; its tokens and cost count toward the source session. The debug log records session identifiers, errors, and prediction usage; message and tool text are not logged
+
+### Removed
+
+- **Custom prediction models and agents**: model resolution, validation, variant auto-selection, the `model` and `variant` options, the `next-prompt` / `title` agent overrides, their warning and error toasts, and the `/api/model` and `/api/agent` catalog reads are removed. Predictions always use the session's own model, agent, and variant
+- **Auto-submit option**: `autoSubmit` and `autoSubmitDelayMs` are removed, along with the unsupported-option warning toast and its `autoSubmit.unsupported` locale string. Suggestions are never sent automatically
+- **Transcript compression and legacy parser**: conversation collection, tool facts, `includeToolContext`, the 170-character clause-cut parser, label and markdown stripping, and `NO_SUGGESTION` handling are removed. `packages/core/src/model.ts` and its tests are deleted
+
+### Documentation
+
+- Updated the user guide, install guide, prediction protocol, design, GUI host protocol, and README for the source-session request, strict JSON parser, remaining options, usage accounting, and removed features. The OpenCode Zen free-model restriction is no longer listed, the `autoSubmit` notes are gone, and a late prediction that still counts tokens toward the source session after its suggestion is discarded is documented
+
 ## [0.1.0] - 2026-12-21
 
 First release of the standalone Desktop and Web package. It starts a new version line at `0.1.0`, replaces the desktop half of `opencode-next-prompt` 0.4.1, and requires OpenCode 2.6.6 or later.

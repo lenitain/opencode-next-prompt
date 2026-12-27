@@ -49,22 +49,18 @@ The ghost-text prefix uses `Commands.Keybind("opencode-next-prompt.accept") ?? o
 
 ## GUI HTTP calls
 
-All calls use `Server.RequestAsync` with `{ server: session.serverId, directory: session.directory, timeout }`. The timeout is in seconds, at least 1 and at most 300, derived from the remaining `timeoutMs`; helper cleanup uses 5 seconds. Session ids in paths are encoded with `Server.EncodeUri`.
+All calls use `Server.RequestAsync` with `{ server: session.serverId, directory: session.directory, timeout }`. The timeout is in seconds, at least 1 and at most 300, derived from the remaining `timeoutMs`. Session ids in paths are encoded with `Server.EncodeUri`.
 
 | Method | Path | Body | Response used |
 | --- | --- | --- | --- |
 | `GET` | `/api/session/{id}/message?order=desc&limit=30` | none | `data` array of messages; reversed into chronological order. |
-| `GET` | `/api/agent` | none | `data` array of agents. |
-| `GET` | `/api/model` | none | `data` array of models. |
-| `POST` | `/api/session` | `{ parentID, title: "next-prompt-suggestion", agent?, model?, permissions: [{ action: "*", resource: "*", effect: "deny" }] }` | `data.id` for the helper. |
-| `POST` | `/api/session/{helperID}/generate` | `{ prompt }` | `data.text`. |
-| `DELETE` | `/api/session/{helperID}` | none | No body; cleanup only. |
+| `POST` | `/api/session/{id}/generate` | `{ prompt }` | `data.text`, `data.tokens`, `data.cost`. |
 
-`payload(response)` returns `undefined` when `response.ok` is false; when the body is an object with a `data` key it returns that value, otherwise the body itself. A missing helper id or non-string `text` produces no suggestion. Every prediction increments a generation counter; results from an older generation return `{ text: null }`. The GUI predictor has no client-side abort; a create response that never arrives can leave a helper behind, and cleanup only runs when the id is known.
+`payload(response)` returns `undefined` when `response.ok` is false; when the body is an object with a `data` key it returns that value, otherwise the body itself. A non-string `text` produces no suggestion, and a failed response logs its message and returns `{ text: null }`. The response `text` goes through the shared strict JSON parser (64 KiB response cap and 240-character suggestion limit; see [Prediction protocol](../../../docs/PROTOCOL.md#output-parsing)). A routed session with `parentId` is a child/subagent session: `maybePredict` skips it and `canAccept` returns false. The transport logs `tokens`, `cost`, and cache read/write counts to the debug log without message or tool text. Every prediction increments a generation counter; results from an older generation return `{ text: null }`. The GUI predictor has no client-side abort; the app owns request timeouts.
 
 ## GUI server events
 
-`Server.OnEvent("session.", { server: "*" })` delivers these events; the controller ignores an event whose `serverId` is not the routed session's server or whose `data.sessionID` is not the routed session's id.
+`Server.OnEvent("session.", { server: "*" })` delivers these session events; the controller ignores an event whose `serverId` is not the routed session's server or whose `data.sessionID` is not the routed session's id.
 
 | Event | Action |
 | --- | --- |
@@ -87,4 +83,4 @@ All calls use `Server.RequestAsync` with `{ server: session.serverId, directory:
 
 ## Implementation
 
-GUI controller: [`packages/gui/src/controller.ts`](../src/controller.ts#L50). GUI transport: [`packages/gui/src/predict.ts`](../src/predict.ts#L43). Manifest: [`packages/gui/src/plugin.toml`](../src/plugin.toml#L1).
+GUI controller: [`packages/gui/src/controller.ts`](../src/controller.ts#L50). GUI transport: [`packages/gui/src/predict.ts`](../src/predict.ts#L47). Manifest: [`packages/gui/src/plugin.toml`](../src/plugin.toml#L1).

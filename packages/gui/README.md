@@ -16,7 +16,7 @@ OpenCode adds the package to global `opencode.json(c)`. OpenCode Desktop and Web
 
 ## Quick start
 
-After a reply, the composer shows `→ suggestion`. Press the accept key while the composer is focused and empty to fill it in. `autoSubmit` applies to the terminal package only.
+After a reply, the composer shows `→ suggestion`. Press the accept key while the composer is focused and empty to fill it in. Suggestions are never sent automatically.
 
 A minimal `opencode.json(c)` entry:
 
@@ -34,7 +34,7 @@ A minimal `opencode.json(c)` entry:
 }
 ```
 
-Predictions send the recent conversation to the prediction model. Use a local or trusted provider for sensitive projects.
+Predictions send the session's complete history to the session's own model and provider. Use a local or trusted provider for sensitive projects.
 
 ## Documentation
 

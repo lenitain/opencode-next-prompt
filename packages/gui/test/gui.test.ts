@@ -4,6 +4,7 @@ import { createGuiController, type GuiController } from "../src/controller.ts"
 import { DEFAULT_OPTIONS, type Options } from "@opencode-next-prompt/core/options"
 
 const SUGGESTION = "run the tests to confirm the fix"
+const RESPONSE = JSON.stringify({ suggestion: SUGGESTION })
 const sessionID = "ses_gui"
 const serverID = "sidecar"
 
@@ -59,7 +60,12 @@ function signal<Args extends unknown[] = []>() {
   }
 }
 
-function createFixture(input: { messages?: SessionMessageInfo[]; agents?: unknown[]; model?: string } = {}) {
+function createFixture(
+  input: {
+    messages?: SessionMessageInfo[]
+    generate?: (call: { path: string; body?: unknown }) => ServerResponse | Promise<ServerResponse>
+  } = {},
+) {
   const routedChanged = signal<[Session | undefined]>()
   const changed = signal<[Session]>()
   const events = signal<[ServerEvent]>()
@@ -67,7 +73,6 @@ function createFixture(input: { messages?: SessionMessageInfo[]; agents?: unknow
   const textChanged = signal<[string]>()
   const focusChanged = signal<[boolean]>()
   const calls: Array<{ method: string; path: string; body?: unknown; options?: ServerRequestOptions }> = []
-  const toasts: ToastSpec[] = []
   let command: CommandSpec | undefined
 
   let session = {
@@ -145,42 +150,10 @@ function createFixture(input: { messages?: SessionMessageInfo[]; agents?: unknow
       if (method === "GET" && path.includes("/message")) {
         return { ok: true, status: 200, json: { data: messages, cursor: {} }, text: "" }
       }
-      if (method === "GET" && path === "/api/model") {
-        const model = (id: string) => ({
-          id,
-          modelID: id,
-          providerID: "acme",
-          name: id,
-          variants: [{ id: "low" }, { id: "high" }],
-          capabilities: {},
-          time: { released: 0 },
-          cost: [],
-          status: "active",
-          enabled: true,
-          limit: { context: 1, output: 1 },
-        })
-        return {
-          ok: true,
-          status: 200,
-          json: { location: { directory: "/tmp/gui" }, data: [model("fast"), model("slow")] },
-          text: "",
-        }
-      }
-      if (method === "GET" && path === "/api/agent") {
-        return {
-          ok: true,
-          status: 200,
-          json: { location: { directory: "/tmp/gui" }, data: input.agents ?? [] },
-          text: "",
-        }
-      }
-      if (method === "POST" && path === "/api/session") {
-        return { ok: true, status: 200, json: { data: { id: "ses_helper" } }, text: "" }
-      }
       if (method === "POST" && path.endsWith("/generate")) {
-        return { ok: true, status: 200, json: { data: { text: SUGGESTION } }, text: "" }
+        if (input.generate) return input.generate({ path, body })
+        return { ok: true, status: 200, json: { data: { text: RESPONSE } }, text: "" }
       }
-      if (method === "DELETE") return { ok: true, status: 204, json: undefined, text: "" }
       return { ok: false, status: 500, json: undefined, text: "unexpected request" }
     },
     EncodeUri: (value: string) => encodeURIComponent(value),
@@ -191,24 +164,6 @@ function createFixture(input: { messages?: SessionMessageInfo[]; agents?: unknow
     Sessions: sessions,
     Server: server,
     Composer: composer,
-    Toast: {
-      Show(spec: ToastSpec) {
-        toasts.push(spec)
-        return { Dismiss() {} }
-      },
-      Info(title: string, description?: string) {
-        toasts.push({ title, description, variant: "default" })
-        return { Dismiss() {} }
-      },
-      Success(title: string, description?: string) {
-        toasts.push({ title, description, variant: "success" })
-        return { Dismiss() {} }
-      },
-      Error(title: string, description?: string) {
-        toasts.push({ title, description, variant: "error" })
-        return { Dismiss() {} }
-      },
-    },
     Commands: { Keybind: () => "right", Run: () => true },
     I18n: { T: (key: string) => key },
   }
@@ -230,7 +185,6 @@ function createFixture(input: { messages?: SessionMessageInfo[]; agents?: unknow
     composer,
     sessions,
     server,
-    toasts,
     calls,
     events,
     routedChanged,
@@ -253,8 +207,8 @@ function createFixture(input: { messages?: SessionMessageInfo[]; agents?: unknow
       routedChanged.Fire(next)
     },
     fireChanged: () => changed.Fire(session),
-    fireEvent: (type: string, data: unknown) =>
-      events.Fire({ type, data, serverId: serverID, directory: "/tmp/gui" } as ServerEvent),
+    fireEvent: (type: string, data: unknown, fromServerId = serverID) =>
+      events.Fire({ type, data, serverId: fromServerId, directory: "/tmp/gui" } as ServerEvent),
   }
 }
 
@@ -266,7 +220,7 @@ afterEach(() => {
 })
 
 function start(fixture: ReturnType<typeof createFixture>, options: Partial<Options> = {}) {
-  controller = createGuiController(fixture.ctx, { ...DEFAULT_OPTIONS, autoSubmit: false, ...options })
+  controller = createGuiController(fixture.ctx, { ...DEFAULT_OPTIONS, ...options })
   return controller
 }
 
@@ -305,23 +259,48 @@ test("showAcceptKey false shows the ghost text without the key", async () => {
   expect(fixture.ghost()).toBeUndefined()
 })
 
-test("the prediction runs in a helper session that is removed afterwards", async () => {
+test("the prediction generates on the source session without creating a child session", async () => {
   const fixture = createFixture()
   const controller = start(fixture)
   fixture.fireChanged()
   await waitFor(() => controller.state().kind === "ready")
 
-  const create = fixture.calls.find((call) => call.method === "POST" && call.path === "/api/session")
-  expect(create?.body).toMatchObject({
-    parentID: sessionID,
-    title: "next-prompt-suggestion",
-    model: { providerID: "acme", id: "fast", variant: "low" },
-    permissions: [{ action: "*", resource: "*", effect: "deny" }],
+  expect(fixture.calls.some((call) => call.method === "POST" && call.path === "/api/session")).toBe(false)
+  expect(fixture.calls.some((call) => call.method === "DELETE")).toBe(false)
+  expect(
+    fixture.calls.some((call) => call.method === "GET" && (call.path === "/api/agent" || call.path === "/api/model")),
+  ).toBe(false)
+  const generate = fixture.calls.filter((call) => call.method === "POST" && call.path.endsWith("/generate"))
+  expect(generate).toHaveLength(1)
+  expect(generate[0]?.path).toBe(`/api/session/${sessionID}/generate`)
+  const prompt = (generate[0]?.body as { prompt?: string }).prompt ?? ""
+  expect(prompt).toContain("app-generated request for a suggested next user message")
+  expect(prompt).toContain("Before choosing a new content question")
+  expect(prompt).toContain("at most 240 characters")
+  expect(prompt).toContain("Return only one JSON object with no extra keys")
+  expect(prompt).not.toContain("<transcript>")
+  expect(prompt).not.toContain("Fixed it")
+})
+
+test("a child session does not request a prediction", async () => {
+  const fixture = createFixture()
+  const controller = start(fixture)
+  fixture.setSession({ ...fixture.session(), parentId: "ses_parent" } as Session)
+  fixture.fireChanged()
+  await sleep(30)
+  expect(controller.state().kind).toBe("idle")
+  expect(fixture.calls.some((call) => call.path.endsWith("/generate"))).toBe(false)
+  expect(fixture.ghost()).toBeUndefined()
+})
+
+test("a plain-text response is ignored by the strict JSON parser", async () => {
+  const fixture = createFixture({
+    generate: () => ({ ok: true, status: 200, json: { data: { text: SUGGESTION } }, text: "" }),
   })
-  const generate = fixture.calls.find((call) => call.method === "POST" && call.path.endsWith("/generate"))
-  expect(generate?.path).toBe("/api/session/ses_helper/generate")
-  expect(generate?.body).toMatchObject({ prompt: expect.stringContaining("Fixed it") })
-  expect(fixture.calls.some((call) => call.method === "DELETE" && call.path === "/api/session/ses_helper")).toBe(true)
+  const controller = start(fixture)
+  fixture.fireChanged()
+  await waitFor(() => controller.state().kind === "failed")
+  expect(fixture.ghost()).toBeUndefined()
 })
 
 test("typing hides the suggestion, clearing shows it again", async () => {
@@ -358,13 +337,22 @@ test("a busy session, a pending dialog, or another route hides the suggestion", 
   expect(fixture.ghost()).toBeUndefined()
 })
 
-test("an unknown configured model is reported and no helper session is created", async () => {
-  const fixture = createFixture()
-  const controller = start(fixture, { model: "acme/missing" })
+test("a late result is dropped after invalidation", async () => {
+  let resolveGenerate!: (response: ServerResponse) => void
+  const pending = new Promise<ServerResponse>((resolve) => {
+    resolveGenerate = resolve
+  })
+  const fixture = createFixture({
+    generate: () => pending,
+  })
+  const controller = start(fixture)
   fixture.fireChanged()
-  await waitFor(() => fixture.toasts.some((toast) => toast.variant === "error"))
+  await waitFor(() => fixture.calls.some((call) => call.path === `/api/session/${sessionID}/generate`))
 
-  expect(fixture.toasts.some((toast) => toast.description?.includes("missing"))).toBe(true)
-  expect(fixture.calls.some((call) => call.method === "POST" && call.path === "/api/session")).toBe(false)
+  fixture.fireEvent("session.execution.started", { sessionID })
   expect(controller.state().kind).toBe("idle")
+  resolveGenerate({ ok: true, status: 200, json: { data: { text: RESPONSE } }, text: "" })
+  await sleep(30)
+  expect(controller.state().kind).toBe("idle")
+  expect(fixture.ghost()).toBeUndefined()
 })

@@ -15,82 +15,78 @@ async function waitFor(predicate: () => boolean, timeoutMs = 500): Promise<void>
 }
 
 function makeClient(options: { hang?: boolean; fail?: boolean } = {}) {
-  const removed: string[] = []
-  const created: any[] = []
   const generated: any[] = []
   const client = {
     session: {
-      create: async (input: any) => {
-        created.push(input)
-        return { id: `ses_helper_${created.length}` }
-      },
       generate: options.hang
         ? () => new Promise<{ text: string }>(() => {})
         : async (input: any) => {
-            if (options.fail) throw new Error("boom")
             generated.push(input)
-            return { text: "ok" }
+            if (options.fail) throw new Error("boom")
+            return { text: JSON.stringify({ suggestion: "ok" }) }
           },
-      remove: async (input: { sessionID: string }) => {
-        removed.push(input.sessionID)
-      },
     },
   } as unknown as OpenCodeClient
-  return { client, removed, created, generated }
+  return { client, generated }
 }
 
-test("a prediction runs once in a deny-all helper session and is cleaned up", async () => {
-  const { client, removed, created, generated } = makeClient()
+test("a prediction calls session.generate on the source session once", async () => {
+  const { client, generated } = makeClient()
   const predictor = createPredictor(client, { timeoutMs: 1_000 })
 
-  const result = await predictor.predict({
-    sessionID: "ses_main",
-    prompt: "prompt",
-    model: { providerID: "acme", id: "fast", variant: "low" },
-  })
-
+  const result = await predictor.predict({ sessionID: "ses_main", prompt: "prompt" })
   expect(result).toEqual({ ok: true, text: "ok" })
-  expect(created[0]).toEqual({
-    parentID: "ses_main",
-    title: "next-prompt-suggestion",
-    model: { providerID: "acme", id: "fast", variant: "low" },
-    permissions: [{ action: "*", resource: "*", effect: "deny" }],
-  })
-  expect(generated[0]).toEqual({ sessionID: "ses_helper_1", prompt: "prompt" })
-  await waitFor(() => removed.length === 1)
-  expect(removed[0]).toBe("ses_helper_1")
+  expect(generated).toEqual([{ sessionID: "ses_main", prompt: "prompt" }])
 })
 
-test("a hanging generate resolves after the timeout and still removes the helper", async () => {
-  const { client, removed } = makeClient({ hang: true })
+test("a hanging generate resolves after the timeout", async () => {
+  const { client } = makeClient({ hang: true })
   const predictor = createPredictor(client, { timeoutMs: 20 })
 
   const result = await predictor.predict({ sessionID: "ses_main", prompt: "prompt" })
   expect(result.ok).toBe(false)
-  await waitFor(() => removed.length === 1)
-  expect(removed[0]).toBe("ses_helper_1")
 })
 
-test("dispose aborts an in-flight prediction and removes the helper", async () => {
-  const { client, removed, created } = makeClient({ hang: true })
-  const predictor = createPredictor(client, { timeoutMs: 50 })
+test("dispose aborts an in-flight prediction", async () => {
+  let signal: AbortSignal | undefined
+  const client = {
+    session: {
+      generate: async (_input: unknown, options?: { signal?: AbortSignal }) => {
+        signal = options?.signal
+        return new Promise<{ text: string }>((_resolve, reject) => {
+          options?.signal?.addEventListener("abort", () => reject(new Error("aborted")))
+        })
+      },
+    },
+  } as unknown as OpenCodeClient
+  const predictor = createPredictor(client, { timeoutMs: 200 })
 
   const pending = predictor.predict({ sessionID: "ses_main", prompt: "prompt" })
-  await waitFor(() => created.length === 1)
+  await waitFor(() => signal !== undefined)
   await predictor.dispose()
   const result = await pending
 
   expect(result.ok).toBe(false)
-  await waitFor(() => removed.length === 1)
-  expect(removed).toEqual(["ses_helper_1"])
+  expect(signal?.aborted).toBe(true)
 })
 
-test("a failure is not retried and the helper is removed", async () => {
-  const { client, removed, generated } = makeClient({ fail: true })
+test("a failure is not retried", async () => {
+  const { client, generated } = makeClient({ fail: true })
   const predictor = createPredictor(client, { timeoutMs: 1_000 })
 
   const result = await predictor.predict({ sessionID: "ses_main", prompt: "prompt" })
   expect(result.ok).toBe(false)
-  expect(generated.length).toBe(0)
-  await waitFor(() => removed.length === 1)
+  expect(generated).toHaveLength(1)
+})
+
+test("a response over the size limit yields no suggestion", async () => {
+  const client = {
+    session: {
+      generate: async () => ({ text: `${JSON.stringify({ suggestion: "ok" })}${" ".repeat(64 * 1024)}` }),
+    },
+  } as unknown as OpenCodeClient
+  const predictor = createPredictor(client, { timeoutMs: 1_000 })
+
+  const result = await predictor.predict({ sessionID: "ses_main", prompt: "prompt" })
+  expect(result).toEqual({ ok: true, text: null })
 })

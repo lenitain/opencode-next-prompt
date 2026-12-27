@@ -43,6 +43,7 @@ afterAll(() => {
 
 const SESSION_ID = "ses_test"
 const SUGGESTION = "run the tests to confirm the fix"
+const RESPONSE = JSON.stringify({ suggestion: SUGGESTION })
 const MARKER = ` [→] ${SUGGESTION}`
 
 /**
@@ -99,6 +100,7 @@ function createFixture(options: Record<string, unknown> = {}) {
   let promptMode: "normal" | "shell" = "normal"
   let routeSessionID = SESSION_ID
   let familyIDs: string[] = []
+  let parentID: string | undefined
   let agents: any[] = []
   const permissionLists = new Map<string, any[]>()
   const formLists = new Map<string, any[]>()
@@ -112,7 +114,7 @@ function createFixture(options: Record<string, unknown> = {}) {
       content: [{ type: "text", text: "Fixed it: the timezone check was reversed." }],
     },
   ]
-  let generate: (input: any) => Promise<{ text: string }> = async () => ({ text: SUGGESTION })
+  let generate: (input: any) => Promise<{ text: string }> = async () => ({ text: RESPONSE })
 
   const context = {
     options,
@@ -186,6 +188,7 @@ function createFixture(options: Record<string, unknown> = {}) {
           id: sessionID,
           location: { directory: "/tmp/e2e" },
           model: { providerID: "acme", id: "fast", variant: "high" },
+          ...(parentID ? { parentID } : {}),
         }),
         family: () => familyIDs,
         permission: { list: (sessionID: string) => permissionLists.get(sessionID) },
@@ -325,6 +328,9 @@ function createFixture(options: Record<string, unknown> = {}) {
     set family(value: string[]) {
       familyIDs = value
     },
+    set parentID(value: string | undefined) {
+      parentID = value
+    },
     get focused() {
       return focused
     },
@@ -359,7 +365,7 @@ function acceptCommand(fixture: ReturnType<typeof createFixture>) {
 const idleEvent = { sessionID: SESSION_ID, status: { type: "idle" } }
 const busyEvent = { sessionID: SESSION_ID, status: { type: "busy" } }
 
-test("idle triggers one prediction in a helper session, shows the placeholder, and accepts", async () => {
+test("idle triggers one prediction on the source session, shows the placeholder, and accepts", async () => {
   const fixture = createFixture()
   const cleanup = await plugin.setup(fixture.context)
 
@@ -374,26 +380,21 @@ test("idle triggers one prediction in a helper session, shows the placeholder, a
   // assistant finished → session idle → prediction runs exactly once
   fixture.fire("session.status", busyEvent)
   fixture.fire("session.status", idleEvent)
-  await waitFor(() => fixture.sessionCreateCalls.length === 1)
+  await waitFor(() => fixture.sessionGenerateCalls.length === 1)
 
-  expect(fixture.sessionCreateCalls[0]).toEqual({
-    parentID: SESSION_ID,
-    title: "next-prompt-suggestion",
-    model: { providerID: "acme", id: "fast", variant: "low" },
-    permissions: [{ action: "*", resource: "*", effect: "deny" }],
-  })
-  expect(fixture.sessionGenerateCalls.length).toBe(1)
+  expect(fixture.sessionCreateCalls).toEqual([])
+  expect(fixture.sessionRemoveCalls).toEqual([])
   const call = fixture.sessionGenerateCalls[0]
-  expect(call.sessionID).toBe("ses_helper")
-  expect(call.prompt).toContain('<turn role="user">Fix the login issue</turn>')
-  expect(call.prompt).toContain(
-    '<turn role="assistant" latest="true">Fixed it: the timezone check was reversed.</turn>',
-  )
-  expect(call.prompt).toContain("NO_SUGGESTION")
+  expect(call).toEqual({ sessionID: SESSION_ID, prompt: expect.any(String) })
+  expect(call.prompt).toContain("app-generated request for a suggested next user message")
+  expect(call.prompt).toContain("Before choosing a new content question")
+  expect(call.prompt).toContain("at most 240 characters")
+  expect(call.prompt).toContain("Return only one JSON object with no extra keys")
+  expect(call.prompt).not.toContain("<transcript>")
+  expect(call.prompt).not.toContain("Fixed it")
 
   // suggestion lands in the placeholder with the accept-key marker
   await waitFor(() => fixture.editor.placeholder === MARKER)
-  await waitFor(() => fixture.sessionRemoveCalls.length === 1)
 
   // keymap layer: command registered with the V2 shape
   const layer = fixture.layers[0]?.()
@@ -415,7 +416,7 @@ test("idle triggers one prediction in a helper session, shows the placeholder, a
   expect(fixture.editor.placeholder).toBe(MARKER)
   fixture.fire("session.status", idleEvent)
   await sleep(30)
-  expect(fixture.sessionCreateCalls.length).toBe(1)
+  expect(fixture.sessionGenerateCalls.length).toBe(1)
   expect(fixture.editor.placeholder).toBe(MARKER)
 
   // non-empty input → → keeps cursor behavior, no insertion
@@ -549,7 +550,7 @@ test("a draft does not block prediction; clearing reveals the suggestion", async
 
   fixture.editor.plainText = "half a sentence"
   fixture.fire("session.status", idleEvent)
-  await waitFor(() => fixture.sessionCreateCalls.length === 1)
+  await waitFor(() => fixture.sessionGenerateCalls.length === 1)
   await waitFor(() => fixture.editor.placeholder === MARKER)
 
   fixture.editor.plainText = ""
@@ -566,23 +567,23 @@ test("dialogs and queued messages block the call", async () => {
   fixture.permissions = [{ id: "perm_1" }]
   fixture.fire("session.status", idleEvent)
   await sleep(20)
-  expect(fixture.sessionCreateCalls.length).toBe(0)
+  expect(fixture.sessionGenerateCalls.length).toBe(0)
 
   fixture.permissions = []
   fixture.forms = [{ id: "form_1" }]
   fixture.fire("session.status", idleEvent)
   await sleep(20)
-  expect(fixture.sessionCreateCalls.length).toBe(0)
+  expect(fixture.sessionGenerateCalls.length).toBe(0)
 
   fixture.forms = []
   fixture.queued = [{ id: "msg_1" }]
   fixture.fire("session.status", idleEvent)
   await sleep(20)
-  expect(fixture.sessionCreateCalls.length).toBe(0)
+  expect(fixture.sessionGenerateCalls.length).toBe(0)
 
   fixture.queued = []
   fixture.fire("session.status", idleEvent)
-  await waitFor(() => fixture.sessionCreateCalls.length === 1)
+  await waitFor(() => fixture.sessionGenerateCalls.length === 1)
 
   if (typeof cleanup === "function") await cleanup()
 })
@@ -594,7 +595,7 @@ test("shell prompt does not block prediction; leaving it reveals the suggestion"
 
   fixture.promptMode = "shell"
   fixture.fire("session.status", idleEvent)
-  await waitFor(() => fixture.sessionCreateCalls.length === 1)
+  await waitFor(() => fixture.sessionGenerateCalls.length === 1)
   await sleep(20)
   expect(fixture.editor.placeholder).toBeUndefined()
 
@@ -616,13 +617,12 @@ test("typing while a prediction is in flight keeps the result for when the input
   await waitFor(() => fixture.sessionGenerateCalls.length === 1)
 
   fixture.editor.plainText = "typing"
-  pending.resolve({ text: SUGGESTION })
+  pending.resolve({ text: RESPONSE })
   await waitFor(() => fixture.editor.placeholder === MARKER)
   expect(acceptCommand(fixture).enabled()).toBe(false)
 
   fixture.editor.plainText = ""
   expect(fixture.editor.placeholder).toBe(MARKER)
-  await waitFor(() => fixture.sessionRemoveCalls.length === 1)
 
   if (typeof cleanup === "function") await cleanup()
 })
@@ -640,89 +640,13 @@ test("a failed prediction is not retried", async () => {
   await sleep(900)
 
   expect(fixture.sessionGenerateCalls.length).toBe(1)
-  expect(fixture.sessionCreateCalls.length).toBe(1)
+  expect(fixture.sessionCreateCalls.length).toBe(0)
   expect(fixture.editor.placeholder).toBeUndefined()
 
   // the failed turn is settled; a repeated idle event does not call again
   fixture.fire("session.status", idleEvent)
   await sleep(30)
-  expect(fixture.sessionCreateCalls.length).toBe(1)
-
-  if (typeof cleanup === "function") await cleanup()
-})
-
-test("unknown configured model → one error toast, no prediction call", async () => {
-  const fixture = createFixture({ model: "acme/missing" })
-  const cleanup = await plugin.setup(fixture.context)
-  fixture.renderSlot()
-
-  fixture.fire("session.status", idleEvent)
-  await waitFor(() => fixture.toasts.length === 1)
-  fixture.fire("session.status", idleEvent)
-  await sleep(30)
-
-  expect(fixture.sessionCreateCalls.length).toBe(0)
-  expect(fixture.toasts.length).toBe(1)
-  expect(fixture.toasts[0].message).toContain(
-    'model "missing" not found on provider "acme" (available models: fast, lite)',
-  )
-  expect(fixture.toasts[0].variant).toBe("error")
-
-  if (typeof cleanup === "function") await cleanup()
-})
-
-test("uses agents.title.model from opencode.jsonc with the lowest variant", async () => {
-  const fixture = createFixture()
-  fixture.agents = [{ id: "title", model: { providerID: "acme", id: "lite" } }]
-  const cleanup = await plugin.setup(fixture.context)
-  fixture.renderSlot()
-
-  fixture.fire("session.status", idleEvent)
-  await waitFor(() => fixture.sessionCreateCalls.length === 1)
-
-  expect(fixture.sessionCreateCalls[0].model).toEqual({
-    providerID: "acme",
-    id: "lite",
-    variant: "minimal",
-  })
-  await waitFor(() => fixture.editor.placeholder === MARKER)
-
-  if (typeof cleanup === "function") await cleanup()
-})
-
-test("a configured next-prompt agent supplies the model and the prediction persona", async () => {
-  const fixture = createFixture()
-  fixture.agents = [
-    { id: "title", model: { providerID: "acme", id: "lite" } },
-    { id: "next-prompt", model: { providerID: "acme", id: "fast" } },
-  ]
-  const cleanup = await plugin.setup(fixture.context)
-  fixture.renderSlot()
-
-  fixture.fire("session.status", idleEvent)
-  await waitFor(() => fixture.sessionCreateCalls.length === 1)
-
-  expect(fixture.sessionCreateCalls[0]).toMatchObject({
-    agent: "next-prompt",
-    model: { providerID: "acme", id: "fast", variant: "low" },
-  })
-
-  if (typeof cleanup === "function") await cleanup()
-})
-
-test("an invalid title model warns and falls back to the session model", async () => {
-  const fixture = createFixture()
-  fixture.agents = [{ id: "title", model: { providerID: "acme", id: "missing" } }]
-  const cleanup = await plugin.setup(fixture.context)
-  fixture.renderSlot()
-
-  fixture.fire("session.status", idleEvent)
-  await waitFor(() => fixture.sessionCreateCalls.length === 1)
-
-  expect(fixture.toasts.length).toBe(1)
-  expect(fixture.toasts[0].variant).toBe("warning")
-  expect(fixture.toasts[0].message).toContain("using the session model (acme/fast)")
-  expect(fixture.sessionCreateCalls[0].model).toEqual({ providerID: "acme", id: "fast", variant: "low" })
+  expect(fixture.sessionGenerateCalls.length).toBe(1)
 
   if (typeof cleanup === "function") await cleanup()
 })
@@ -906,14 +830,14 @@ test("regenerating a reply produces a fresh prediction", async () => {
 
   fixture.fire("session.status", idleEvent)
   await waitFor(() => fixture.editor.placeholder === MARKER)
-  const before = fixture.sessionCreateCalls.length
+  const before = fixture.sessionGenerateCalls.length
 
   // A regenerated reply emits started → succeeded for the same user message.
   fixture.fire("session.execution.started", { sessionID: SESSION_ID })
   expect(fixture.editor.placeholder).toBeNull()
   fixture.fire("session.execution.succeeded", { sessionID: SESSION_ID })
 
-  await waitFor(() => fixture.sessionCreateCalls.length === before + 1)
+  await waitFor(() => fixture.sessionGenerateCalls.length === before + 1)
   await waitFor(() => fixture.editor.placeholder === MARKER)
 
   if (typeof cleanup === "function") await cleanup()
@@ -942,7 +866,7 @@ test("a failed execution still triggers a prediction", async () => {
 
   fixture.fire("session.execution.started", { sessionID: SESSION_ID })
   fixture.fire("session.execution.failed", { sessionID: SESSION_ID, error: { message: "boom" } })
-  await waitFor(() => fixture.sessionCreateCalls.length === 1)
+  await waitFor(() => fixture.sessionGenerateCalls.length === 1)
 
   if (typeof cleanup === "function") await cleanup()
 })
@@ -954,13 +878,13 @@ test("cancelling a staged revert asks for a fresh prediction", async () => {
 
   fixture.fire("session.status", idleEvent)
   await waitFor(() => fixture.editor.placeholder === MARKER)
-  const before = fixture.sessionCreateCalls.length
+  const before = fixture.sessionGenerateCalls.length
 
   fixture.fire("session.revert.staged", { sessionID: SESSION_ID, revert: {} })
   expect(fixture.editor.placeholder).toBeNull()
   fixture.fire("session.revert.cleared", { sessionID: SESSION_ID })
 
-  await waitFor(() => fixture.sessionCreateCalls.length === before + 1)
+  await waitFor(() => fixture.sessionGenerateCalls.length === before + 1)
   await waitFor(() => fixture.editor.placeholder === MARKER)
 
   if (typeof cleanup === "function") await cleanup()
@@ -972,60 +896,76 @@ test("session.idle triggers a prediction when the status event is missing", asyn
   fixture.renderSlot()
 
   fixture.fire("session.idle", { sessionID: SESSION_ID })
-  await waitFor(() => fixture.sessionCreateCalls.length === 1)
+  await waitFor(() => fixture.sessionGenerateCalls.length === 1)
 
   if (typeof cleanup === "function") await cleanup()
 })
 
-test("autoSubmit fills and submits a ready suggestion after the inactivity delay", async () => {
-  const fixture = createFixture({ autoSubmit: true, autoSubmitDelayMs: 1_000 })
+test("legacy prediction options and agents no longer affect the generate call", async () => {
+  const fixture = createFixture({
+    model: "acme/lite",
+    variant: "low",
+    context: "session",
+    includeToolContext: true,
+    autoSubmit: true,
+  })
+  fixture.agents = [{ id: "next-prompt", model: { providerID: "acme", id: "fast" } }]
   const cleanup = await plugin.setup(fixture.context)
   fixture.renderSlot()
 
   fixture.fire("session.status", idleEvent)
-  await waitFor(() => fixture.editor.placeholder === MARKER)
+  await waitFor(() => fixture.sessionGenerateCalls.length === 1)
+  expect(fixture.sessionGenerateCalls[0]).toEqual({ sessionID: SESSION_ID, prompt: expect.any(String) })
+  expect(fixture.sessionCreateCalls).toEqual([])
   expect(fixture.dispatched).toEqual([])
-
-  await waitFor(() => fixture.dispatched.length === 1, 2_000)
-  expect(fixture.dispatched).toEqual(["prompt.submit"])
-  expect(fixture.editor.inserted).toEqual([SUGGESTION])
-  expect(fixture.editor.plainText).toBe(SUGGESTION)
+  expect(fixture.toasts).toEqual([])
 
   if (typeof cleanup === "function") await cleanup()
 })
 
-test("keypress activity cancels a pending autoSubmit without discarding the suggestion", async () => {
-  const fixture = createFixture({ autoSubmit: true, autoSubmitDelayMs: 1_000 })
+test("a late result is dropped after the session becomes busy", async () => {
+  const fixture = createFixture()
+  const pending = deferred<{ text: string }>()
+  fixture.generate = () => pending.promise
   const cleanup = await plugin.setup(fixture.context)
   fixture.renderSlot()
 
   fixture.fire("session.status", idleEvent)
-  await waitFor(() => fixture.editor.placeholder === MARKER)
+  await waitFor(() => fixture.sessionGenerateCalls.length === 1)
 
-  fixture.fireKey("keypress", { name: "a" })
-  await sleep(1_100)
-
-  expect(fixture.dispatched).toEqual([])
-  expect(fixture.editor.inserted).toEqual([])
-  expect(fixture.editor.placeholder).toBe(MARKER)
-  expect(acceptCommand(fixture).enabled()).toBe(true)
+  fixture.fire("session.status", busyEvent)
+  pending.resolve({ text: RESPONSE })
+  await sleep(30)
+  expect(fixture.editor.placeholder).toBeUndefined()
+  expect(fixture.sessionGenerateCalls).toHaveLength(1)
 
   if (typeof cleanup === "function") await cleanup()
 })
 
-test("autoSubmit never submits over an existing draft", async () => {
-  const fixture = createFixture({ autoSubmit: true, autoSubmitDelayMs: 1_000 })
+test("a child session does not request a prediction", async () => {
+  const fixture = createFixture()
+  fixture.parentID = "ses_root"
   const cleanup = await plugin.setup(fixture.context)
   fixture.renderSlot()
 
-  fixture.editor.plainText = "don't touch my draft"
   fixture.fire("session.status", idleEvent)
-  await waitFor(() => fixture.editor.placeholder === MARKER)
-  await sleep(1_100)
+  await sleep(30)
+  expect(fixture.sessionGenerateCalls).toEqual([])
+  expect(fixture.editor.placeholder).toBeUndefined()
 
-  expect(fixture.dispatched).toEqual([])
-  expect(fixture.editor.inserted).toEqual([])
-  expect(fixture.editor.plainText).toBe("don't touch my draft")
+  if (typeof cleanup === "function") await cleanup()
+})
+
+test("a plain-text response is ignored by the strict JSON parser", async () => {
+  const fixture = createFixture()
+  fixture.generate = async () => ({ text: SUGGESTION })
+  const cleanup = await plugin.setup(fixture.context)
+  fixture.renderSlot()
+
+  fixture.fire("session.status", idleEvent)
+  await waitFor(() => fixture.sessionGenerateCalls.length === 1)
+  await sleep(30)
+  expect(fixture.editor.placeholder).toBeUndefined()
 
   if (typeof cleanup === "function") await cleanup()
 })

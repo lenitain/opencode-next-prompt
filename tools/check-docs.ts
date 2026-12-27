@@ -8,7 +8,7 @@ import { dirname, join, relative, resolve } from "node:path"
  */
 const ROOT = process.cwd()
 const REPO_BLOB = "https://github.com/lenitain/opencode-next-prompt/blob/main/"
-const IGNORED_DIRECTORIES = new Set([".git", ".jj", "node_modules"])
+const IGNORED_DIRECTORIES = new Set([".git", ".jj", "node_modules", "notes"])
 
 function markdownFiles(): string[] {
   const files: string[] = []
