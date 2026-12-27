@@ -4,9 +4,9 @@ All notable changes to `opencode-next-prompt-tui` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-27
 
-Predictions now run on the focused root session with a strict JSON suggestion contract. The custom prediction model and agent overrides, `includeToolContext`, and `autoSubmit` are removed; existing configurations that still set those keys keep working with the keys ignored.
+Predictions now run on the focused root session with a strict JSON suggestion contract. This release removes the custom prediction model and agent overrides, `includeToolContext`, and `autoSubmit`; existing configurations that still set those keys keep working with the keys ignored.
 
 ### Added
 

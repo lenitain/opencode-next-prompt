@@ -2,7 +2,7 @@
 
 This guide owns installation and operation. Architecture and host interfaces are outside its scope; see [Design](DESIGN.md), the shared [Prediction protocol](PROTOCOL.md), and the package host protocols ([Terminal](../packages/tui/docs/protocol.md), [GUI](../packages/gui/docs/protocol.md)).
 
-These instructions describe `0.1.0`, which ships two packages: `opencode-next-prompt-tui` for the terminal and `opencode-next-prompt-gui` for OpenCode Desktop and Web.
+These instructions describe `0.2.0`, which ships two packages: `opencode-next-prompt-tui` for the terminal and `opencode-next-prompt-gui` for OpenCode Desktop and Web.
 
 ## Requirements
 

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 
 /**
  * Builds a package-specific GitHub release body for a package tag such as
- * `opencode-next-prompt-tui@0.1.0`: validates the package manifest against
+ * `opencode-next-prompt-tui@0.2.0`: validates the package manifest against
  * the tag, finds the matching `## [x.y.z]` entry in that package's own
  * CHANGELOG.md, and prints the release notes.
  */

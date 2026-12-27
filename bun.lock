@@ -21,7 +21,7 @@
     },
     "packages/gui": {
       "name": "opencode-next-prompt-gui",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "@opencode-next-prompt/core": "workspace:*",
       },
@@ -34,7 +34,7 @@
     },
     "packages/tui": {
       "name": "opencode-next-prompt-tui",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "@opencode-next-prompt/core": "workspace:*",
       },
