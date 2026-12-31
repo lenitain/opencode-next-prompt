@@ -84,7 +84,7 @@ The current checkout declares `engines.opencode >= 2.6.6` and peer dependencies 
 
 Every prediction calls `session.generate` on the source session. Only a root session is sampled; a child session (`parentID` in the terminal, `parentId` in the GUI) produces no suggestion. The request uses the session's complete history, instructions, tools, model, agent, and variant so its prefix matches the session's next turn. `session.generate` performs one model call without executing tools, writing messages, or emitting execution events; its tokens and cost count toward the source session's totals. The raw response is capped at 64 KiB and parsed by the strict JSON parser above.
 
-The plugin opens no network listener and keeps suggestions only in memory; the opt-in terminal debug log is the only file it writes. The terminal debug log rotates at 1 MB and records session identifiers, lengths, errors, and generate usage (input, output, cache read/write token counts, and cost) rather than message or tool text. The GUI half logs to the window console.
+The plugin opens no network listener and keeps suggestions only in memory; the opt-in terminal debug log is the only file it writes. The terminal debug log rotates at 1 MB and records session identifiers, lengths, errors, and generate usage (input, output, cache read/write token counts, and cost) rather than message or tool text. The GUI half keeps debug logging off and its fallback sink is the window console.
 
 ## Implementation
 

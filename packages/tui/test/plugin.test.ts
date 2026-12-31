@@ -3,6 +3,7 @@ import { rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Context } from "@opencode/plugin/tui/context"
+import { setDebugEnabled } from "@opencode-next-prompt/core/debug"
 import plugin from "../src/index.ts"
 import { setDebugLogFile } from "../src/debug-node.ts"
 
@@ -32,10 +33,10 @@ rmSync(DEBUG_LOG, { force: true })
 setDebugLogFile(DEBUG_LOG)
 
 // Surface errors that maybePredict's catch would otherwise swallow.
-;(globalThis as { NEXT_PROMPT_DEBUG?: boolean }).NEXT_PROMPT_DEBUG = true
+setDebugEnabled(true)
 
 afterAll(() => {
-  ;(globalThis as { NEXT_PROMPT_DEBUG?: boolean }).NEXT_PROMPT_DEBUG = false
+  setDebugEnabled(false)
   rmSync(DEBUG_LOG, { force: true })
   rmSync(`${DEBUG_LOG}.1`, { force: true })
   setDebugLogFile(undefined)

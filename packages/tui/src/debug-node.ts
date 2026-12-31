@@ -1,7 +1,7 @@
 import { appendFileSync, renameSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { setDebugSink } from "@opencode-next-prompt/core/debug"
+import { setDebugEnabled, setDebugSink } from "@opencode-next-prompt/core/debug"
 
 /** Where debug output lands while running inside the real TUI. */
 export const DEBUG_LOG_FILE = join(tmpdir(), "opencode-next-prompt.log")
@@ -27,7 +27,8 @@ function rotateIfNeeded(file: string): void {
 }
 
 // Installed when the TUI imports this module. The desktop bundle never loads
-// it, so `node:fs` stays out of the window.
+// it, so `node:fs` stays out of the window; the shared core reads no host globals.
+setDebugEnabled(Boolean(process.env.NEXT_PROMPT_DEBUG))
 setDebugSink((line) => {
   const file = targetFile()
   try {

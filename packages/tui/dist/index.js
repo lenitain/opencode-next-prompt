@@ -5,16 +5,15 @@ import { join } from "node:path";
 
 // packages/core/src/debug.ts
 var sink;
+var enabled = false;
 function setDebugSink(next) {
   sink = next;
 }
+function setDebugEnabled(next) {
+  enabled = next;
+}
 function debugEnabled() {
-  const globalFlag = globalThis.NEXT_PROMPT_DEBUG;
-  if (globalFlag)
-    return true;
-  if (typeof process === "undefined")
-    return false;
-  return Boolean(process.env?.NEXT_PROMPT_DEBUG);
+  return enabled;
 }
 function stringify(extra) {
   if (extra === undefined)
@@ -55,6 +54,7 @@ function rotateIfNeeded(file) {
       renameSync(file, `${file}.1`);
   } catch {}
 }
+setDebugEnabled(Boolean(process.env.NEXT_PROMPT_DEBUG));
 setDebugSink((line) => {
   const file = targetFile();
   try {

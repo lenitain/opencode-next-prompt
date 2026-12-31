@@ -160,13 +160,9 @@ function cleanText(text) {
 
 // packages/core/src/debug.ts
 var sink;
+var enabled = false;
 function debugEnabled() {
-  const globalFlag = globalThis.NEXT_PROMPT_DEBUG;
-  if (globalFlag)
-    return true;
-  if (typeof process === "undefined")
-    return false;
-  return Boolean(process.env?.NEXT_PROMPT_DEBUG);
+  return enabled;
 }
 function stringify(extra) {
   if (extra === undefined)
@@ -351,6 +347,15 @@ ${session.id}`;
 function statusOf(session) {
   return session.status ?? (session.busy ? "busy" : "idle");
 }
+function sameServer(left, right) {
+  return left === undefined || right === undefined || left === right;
+}
+function matchesSession(identity, current) {
+  return identity.id === current.id && sameServer(identity.serverId, current.serverId);
+}
+function versionOf(session) {
+  return session.messagesVersion ?? session.version;
+}
 function createGuiController(ctx, options) {
   const sessions = ctx.GetService("Sessions");
   const server = ctx.GetService("Server");
@@ -363,7 +368,7 @@ function createGuiController(ctx, options) {
   const connections = [];
   let disposed = false;
   let lastStatus;
-  let lastMessagesVersion;
+  let lastChangeVersion;
   let lastGhost;
   const routed = () => sessions.Routed();
   store.subscribe(() => {
@@ -374,7 +379,7 @@ function createGuiController(ctx, options) {
     predictor.dispose();
     store.discard();
     lastStatus = undefined;
-    lastMessagesVersion = undefined;
+    lastChangeVersion = undefined;
   }
   async function fetchMessages(session) {
     const response = await server.RequestAsync("GET", `/api/session/${server.EncodeUri(session.id)}/message?order=desc&limit=30`, undefined, { server: session.serverId, directory: session.directory, timeout: requestTimeout() });
@@ -526,18 +531,19 @@ function createGuiController(ctx, options) {
   }));
   connections.push(sessions.Changed.Connect((session) => {
     const current = sessions.Routed();
-    if (!current || session.id !== current.id || session.serverId !== current.serverId)
+    if (!current || !matchesSession(session, current))
       return;
     const status = statusOf(session);
     const statusChanged = status !== lastStatus;
-    const messagesChanged = session.messagesVersion !== lastMessagesVersion;
+    const version = versionOf(session);
+    const versionChanged = version !== lastChangeVersion;
     lastStatus = status;
-    lastMessagesVersion = session.messagesVersion;
+    lastChangeVersion = version;
     if (status !== "idle") {
       invalidate();
       return;
     }
-    if (statusChanged || messagesChanged)
+    if (statusChanged || versionChanged)
       requestPrediction();
     syncGhost();
   }));
@@ -547,10 +553,7 @@ function createGuiController(ctx, options) {
     const session = routed();
     if (!session)
       return;
-    if (event.serverId !== session.serverId)
-      return;
-    const id = event.data?.sessionID;
-    if (id !== session.id)
+    if (!matchesSession({ id: event.data?.sessionID, serverId: event.serverId }, session))
       return;
     switch (event.type) {
       case "session.execution.started":

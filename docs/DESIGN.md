@@ -28,7 +28,7 @@ The **shared core** is `packages/core/src/state.ts`, `packages/core/src/conversa
 | [`packages/gui/src/index.ts`](../packages/gui/src/index.ts#L12) | GUI window definition, warning toasts, and controller creation. | Desktop and Web. |
 | [`packages/gui/src/controller.ts`](../packages/gui/src/controller.ts#L50) | GUI session, composer, event, and command wiring. | Desktop and Web. |
 | [`packages/gui/src/predict.ts`](../packages/gui/src/predict.ts#L47) | GUI HTTP prediction call and timeout. | Desktop and Web. |
-| [`packages/core/src/debug.ts`](../packages/core/src/debug.ts#L35) / [`packages/tui/src/debug-node.ts`](../packages/tui/src/debug-node.ts#L1) | Opt-in logging; the terminal installs the file sink, the GUI half keeps `console.debug`. | Both halves. |
+| [`packages/core/src/debug.ts`](../packages/core/src/debug.ts#L1) / [`packages/tui/src/debug-node.ts`](../packages/tui/src/debug-node.ts#L1) | Opt-in logging with explicit host enablement; the terminal installs the file sink and reads `NEXT_PROMPT_DEBUG`, the GUI half keeps debug logging off with `console.debug` as its fallback sink. | Both halves. |
 
 The terminal build bundles `packages/tui/src/index.ts` and the shared core into `packages/tui/dist/index.js`; the GUI build copies the manifest and locales and bundles `packages/gui/src/index.ts` with the shared core into `packages/gui/gui/index.js` as CommonJS. Host-specific code stays in its half; shared modules live in `packages/core/src` and take plain values and host-neutral types. Both packages are built from this one repository; `opencode-next-prompt-tui` carries only `dist/` and `tui.js`, and `opencode-next-prompt-gui` carries only `gui/`.
 

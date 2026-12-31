@@ -206,7 +206,7 @@ function createFixture(
       session = next as Session
       routedChanged.Fire(next)
     },
-    fireChanged: () => changed.Fire(session),
+    fireChanged: (next: Session = session) => changed.Fire(next),
     fireEvent: (type: string, data: unknown, fromServerId = serverID) =>
       events.Fire({ type, data, serverId: fromServerId, directory: "/tmp/gui" } as ServerEvent),
   }
@@ -355,4 +355,61 @@ test("a late result is dropped after invalidation", async () => {
   await sleep(30)
   expect(controller.state().kind).toBe("idle")
   expect(fixture.ghost()).toBeUndefined()
+})
+
+test("Sessions.Changed accepts the reduced session record and falls back to version", async () => {
+  const fixture = createFixture()
+  const controller = start(fixture)
+  const reduced = {
+    id: sessionID,
+    directory: "/tmp/gui",
+    title: "GUI",
+    busy: false,
+    status: "idle",
+    version: 1,
+    cost: 0,
+  } as unknown as Session
+
+  fixture.fireChanged(reduced)
+  await waitFor(() => controller.state().kind === "ready")
+  expect(controller.state()).toMatchObject({ kind: "ready", sessionID: `${serverID}\n${sessionID}`, text: SUGGESTION })
+  expect(fixture.ghost()).toBe(`→ ${SUGGESTION}`)
+
+  const fetches = () => fixture.calls.filter((call) => call.method === "GET" && call.path.includes("/message")).length
+  const before = fetches()
+  fixture.fireChanged({ ...reduced, version: 2 } as unknown as Session)
+  await waitFor(() => fetches() === before + 1)
+  await sleep(10)
+  expect(fetches()).toBe(before + 1)
+  expect(controller.state().kind).toBe("ready")
+})
+
+test("Sessions.Changed from another server is ignored when both serverIds are known", async () => {
+  const fixture = createFixture()
+  const controller = start(fixture)
+  fixture.fireChanged({ ...fixture.session(), serverId: "other" } as Session)
+  await sleep(30)
+  expect(controller.state().kind).toBe("idle")
+  expect(fixture.calls.some((call) => call.path.endsWith("/generate"))).toBe(false)
+})
+
+test("a session event without serverId still matches the routed session", async () => {
+  const fixture = createFixture()
+  const controller = start(fixture)
+  fixture.events.Fire({
+    type: "session.execution.succeeded",
+    data: { sessionID },
+    directory: "/tmp/gui",
+  } as unknown as ServerEvent)
+  await waitFor(() => controller.state().kind === "ready")
+  expect(controller.state()).toMatchObject({ kind: "ready", text: SUGGESTION })
+})
+
+test("a session event from another server is ignored", async () => {
+  const fixture = createFixture()
+  const controller = start(fixture)
+  fixture.fireEvent("session.execution.succeeded", { sessionID }, "other")
+  await sleep(30)
+  expect(controller.state().kind).toBe("idle")
+  expect(fixture.calls.some((call) => call.path.endsWith("/generate"))).toBe(false)
 })

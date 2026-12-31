@@ -41,7 +41,7 @@ Source, comments, tests, fixtures, docs, and user-visible strings must not conta
 | `docs/history/CHANGELOG-pre-split.md` | Predecessor package history through 0.4.1. |
 | `CHANGELOG.md` | Index linking the package changelogs and pre-split history. |
 
-Shared modules under `packages/core/src/` must not import `node:fs` or `solid-js`. The GUI bundle evaluates them without a filesystem or the TUI's reactive runtime; the terminal file sink lives in `packages/tui/src/debug-node.ts`, and the GUI half falls back to `console.debug`. `@opencode/client` imports in shared modules are type-only.
+Shared modules under `packages/core/src/` must not import `node:fs` or `solid-js` or read host globals such as `globalThis` and `process`. The GUI bundle evaluates them without a filesystem, the TUI's reactive runtime, or Node globals; the terminal file sink and `NEXT_PROMPT_DEBUG` lookup live in `packages/tui/src/debug-node.ts`, and the GUI half keeps debug logging off with `console.debug` as its fallback sink. `@opencode/client` imports in shared modules are type-only.
 
 ## Commands
 
@@ -75,7 +75,7 @@ Tests are integration-oriented and treat each half as a black box. `packages/tui
 
 Add a test at the behavior level when changing eligibility, invalidation, acceptance, placeholder restoration, the prompt, or output shaping. Do not assert on private state or subscribe to the store to reconstruct what the host would see; assert on the host calls and visible output.
 
-The terminal tests set `NEXT_PROMPT_DEBUG` and a temporary debug file so swallowed prediction errors surface. They use structural editor lookalikes rather than `@opentui/core` instances, because the plugin must work against the host's separate copy of the package.
+The terminal tests call `setDebugEnabled(true)` and set a temporary debug file so swallowed prediction errors surface. They use structural editor lookalikes rather than `@opentui/core` instances, because the plugin must work against the host's separate copy of the package.
 
 ## Host coupling
 

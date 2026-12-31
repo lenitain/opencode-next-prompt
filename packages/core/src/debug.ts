@@ -1,25 +1,30 @@
 /**
  * Debug logging shared by the terminal and desktop plugins.
  *
- * The TUI installs a file sink in `debug-node.ts`; the desktop bundle has no
- * filesystem access, so it falls back to the window's console. Enable either
- * with `NEXT_PROMPT_DEBUG=1` (or the globalThis flag used by tests).
+ * The module owns no host environment lookup so it runs unchanged in Bun and
+ * the desktop's Psychoscript VM. Each host opts in explicitly: the TUI's
+ * `debug-node.ts` installs its file sink and enables logging from
+ * `NEXT_PROMPT_DEBUG=1`; the desktop bundle keeps logging off and its fallback
+ * sink is the window's console.
  */
 export type DebugSink = (line: string) => void
 
 let sink: DebugSink | undefined
+let enabled = false
 
 /** Replaces the destination for debug lines; undefined restores the console. */
 export function setDebugSink(next: DebugSink | undefined): void {
   sink = next
 }
 
-/** Whether debug logging is enabled by the environment or a test. */
+/** Enables or disables debug logging for this host. */
+export function setDebugEnabled(next: boolean): void {
+  enabled = next
+}
+
+/** Whether debug logging is enabled. */
 export function debugEnabled(): boolean {
-  const globalFlag = (globalThis as { NEXT_PROMPT_DEBUG?: boolean }).NEXT_PROMPT_DEBUG
-  if (globalFlag) return true
-  if (typeof process === "undefined") return false
-  return Boolean(process.env?.NEXT_PROMPT_DEBUG)
+  return enabled
 }
 
 function stringify(extra: unknown): string {

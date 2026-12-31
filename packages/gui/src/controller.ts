@@ -24,12 +24,34 @@ function displayKey(key: string): string {
     .join("+")
 }
 
+/**
+ * Fields read from a `Sessions.Changed` payload. The host sends a reduced
+ * session record (`id`, `directory`, `title`, `busy`, `status`, `version`,
+ * `cost`), so `serverId` and `messagesVersion` may be absent.
+ */
+type SessionUpdate = Pick<Session, "id" | "busy" | "version"> &
+  Partial<Pick<Session, "serverId" | "status" | "messagesVersion">>
+
+type SessionIdentity = { id: string | undefined; serverId?: string }
+
 function sessionKey(session: Session): string {
   return `${session.serverId}\n${session.id}`
 }
 
-function statusOf(session: Session): SessionStatus {
+function statusOf(session: Pick<Session, "status" | "busy">): SessionStatus {
   return session.status ?? (session.busy ? "busy" : "idle")
+}
+
+function sameServer(left: string | undefined, right: string | undefined): boolean {
+  return left === undefined || right === undefined || left === right
+}
+
+function matchesSession(identity: SessionIdentity, current: Session): boolean {
+  return identity.id === current.id && sameServer(identity.serverId, current.serverId)
+}
+
+function versionOf(session: SessionUpdate): number {
+  return session.messagesVersion ?? session.version
 }
 
 export type GuiController = {
@@ -61,7 +83,7 @@ export function createGuiController(ctx: WindowContext, options: Options): GuiCo
 
   let disposed = false
   let lastStatus: SessionStatus | undefined
-  let lastMessagesVersion: number | undefined
+  let lastChangeVersion: number | undefined
   let lastGhost: string | undefined
 
   const routed = (): Session | null => sessions.Routed()
@@ -75,7 +97,7 @@ export function createGuiController(ctx: WindowContext, options: Options): GuiCo
     predictor.dispose()
     store.discard()
     lastStatus = undefined
-    lastMessagesVersion = undefined
+    lastChangeVersion = undefined
   }
 
   async function fetchMessages(session: Session): Promise<SessionMessageInfo[]> {
@@ -240,19 +262,20 @@ export function createGuiController(ctx: WindowContext, options: Options): GuiCo
   )
 
   connections.push(
-    sessions.Changed.Connect((session) => {
+    sessions.Changed.Connect((session: SessionUpdate) => {
       const current = sessions.Routed()
-      if (!current || session.id !== current.id || session.serverId !== current.serverId) return
+      if (!current || !matchesSession(session, current)) return
       const status = statusOf(session)
       const statusChanged = status !== lastStatus
-      const messagesChanged = session.messagesVersion !== lastMessagesVersion
+      const version = versionOf(session)
+      const versionChanged = version !== lastChangeVersion
       lastStatus = status
-      lastMessagesVersion = session.messagesVersion
+      lastChangeVersion = version
       if (status !== "idle") {
         invalidate()
         return
       }
-      if (statusChanged || messagesChanged) requestPrediction()
+      if (statusChanged || versionChanged) requestPrediction()
       syncGhost()
     }),
   )
@@ -264,9 +287,7 @@ export function createGuiController(ctx: WindowContext, options: Options): GuiCo
     server.OnEvent("session.", { server: "*" }).Connect((event) => {
       const session = routed()
       if (!session) return
-      if (event.serverId !== session.serverId) return
-      const id = event.data?.sessionID
-      if (id !== session.id) return
+      if (!matchesSession({ id: event.data?.sessionID, serverId: event.serverId }, session)) return
       switch (event.type) {
         case "session.execution.started":
         case "session.compaction.started":

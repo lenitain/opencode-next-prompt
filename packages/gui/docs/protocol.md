@@ -30,7 +30,7 @@ The manifest source is `packages/gui/src/plugin.toml`; `tools/build-gui.ts` copi
 | `I18n` | `T(key)`. |
 | Window context | `id`, `options`, `CreateSignal()`, `GetService(name)`, `AddCommand(spec)`, `Disposing`. |
 
-The controller's session key is `serverId\nsessionId`. `statusOf(session)` is `session.status`, or `"busy"` when `session.busy` is true, otherwise `"idle"`.
+The controller's session key is `serverId\nsessionId`. Session matching requires the same id and compares `serverId` only when both sides provide it. `statusOf(session)` is `session.status`, or `"busy"` when `session.busy` is true, otherwise `"idle"`.
 
 ## GUI command
 
@@ -60,7 +60,7 @@ All calls use `Server.RequestAsync` with `{ server: session.serverId, directory:
 
 ## GUI server events
 
-`Server.OnEvent("session.", { server: "*" })` delivers these session events; the controller ignores an event whose `serverId` is not the routed session's server or whose `data.sessionID` is not the routed session's id.
+`Server.OnEvent("session.", { server: "*" })` delivers these session events; the controller ignores an event whose `data.sessionID` is not the routed session's id, or whose `serverId` differs from the routed session's `serverId` when both are present.
 
 | Event | Action |
 | --- | --- |
@@ -79,7 +79,7 @@ All calls use `Server.RequestAsync` with `{ server: session.serverId, directory:
 | `session.status` with another type | No action. |
 | `session.deleted` | Invalidate; clear ghost text. |
 
-`Sessions.Changed` also reacts to a changed status or `messagesVersion`: a non-idle status invalidates, and an idle status requests. `Sessions.RoutedChanged` invalidates and synchronizes ghost text.
+`Sessions.Changed` also reacts to a changed status or session version: a non-idle status invalidates, and an idle status requests. The host sends a reduced session record (`id`, `directory`, `title`, `busy`, `status`, `version`, `cost`); the controller reads `messagesVersion` when present and falls back to `version`. `Sessions.RoutedChanged` invalidates and synchronizes ghost text.
 
 ## Implementation
 

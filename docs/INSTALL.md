@@ -113,7 +113,7 @@ For diagnostics:
 NEXT_PROMPT_DEBUG=1 opencode
 ```
 
-The terminal writes to `$TMPDIR/opencode-next-prompt.log`, rotates at 1 MB to `.log.1`, and accepts `NEXT_PROMPT_DEBUG_FILE` as an override. The GUI half writes to the window console. Logs contain session identifiers, lengths, error messages, and generate usage; they do not contain message or tool text.
+The terminal writes to `$TMPDIR/opencode-next-prompt.log`, rotates at 1 MB to `.log.1`, and accepts `NEXT_PROMPT_DEBUG_FILE` as an override. The GUI half keeps debug logging off and has no environment toggle. Logs contain session identifiers, lengths, error messages, and generate usage; they do not contain message or tool text.
 
 ## Upgrade
 

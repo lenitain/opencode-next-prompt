@@ -1,8 +1,9 @@
 import { test, expect } from "bun:test"
 import type { OpenCodeClient } from "@opencode/client"
+import { setDebugEnabled } from "@opencode-next-prompt/core/debug"
 import { createPredictor } from "../src/predict.ts"
 
-;(globalThis as { NEXT_PROMPT_DEBUG?: boolean }).NEXT_PROMPT_DEBUG = false
+setDebugEnabled(false)
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
