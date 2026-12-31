@@ -4,6 +4,19 @@ All notable changes to `opencode-next-prompt-gui` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-31
+
+Fixes for Desktop and Web hosts that send reduced session updates, and a bracketed accept-key prefix in the composer ghost text.
+
+### Fixed
+
+- **Reduced session updates**: `Sessions.Changed` accepts the host's reduced session record (`id`, `directory`, `title`, `busy`, `status`, `version`, `cost`), where `serverId` and `messagesVersion` may be absent. Session matching compares `serverId` only when both sides provide it, session events without a `serverId` still match the routed session, and the controller reads `messagesVersion` when present and falls back to `version`
+- **Debug logging**: the shared core no longer reads host globals such as `globalThis` and `process`. The GUI half keeps debug logging off and has no environment toggle, with `console.debug` as its fallback sink
+
+### Changed
+
+- **Accept-key hint**: the composer ghost text prefixes the suggestion with the accept key in brackets (`[→] suggestion`) instead of the bare key (`→ suggestion`); `showAcceptKey: false` still omits the prefix, and a rebind in **Settings > Shortcuts** updates the displayed key
+
 ## [0.2.0] - 2026-12-27
 
 Predictions now run on the focused root session with a strict JSON suggestion contract. This release removes the custom prediction model and agent overrides, `includeToolContext`, and `autoSubmit`; existing configurations that still set those keys keep working with the keys ignored.

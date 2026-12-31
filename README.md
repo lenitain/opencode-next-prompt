@@ -11,7 +11,7 @@ The repository publishes two OpenCode plugins from one shared codebase:
 
 ## Status
 
-`0.2.0` is the current release of the split packages. Both require OpenCode 2.6.6 or later. The GUI package targets the Rune desktop with Psychoscript GUI contract 1.22 and loads in Desktop and Web, including against remote servers. Older releases and the Electron desktop are not supported. `opencode-next-prompt` 0.4.1 and earlier is the predecessor package; its history is in [the pre-split changelog](docs/history/CHANGELOG-pre-split.md).
+`opencode-next-prompt-tui` `0.2.0` and `opencode-next-prompt-gui` `0.2.1` are the current releases of the split packages. Both require OpenCode 2.6.6 or later. The GUI package targets the Rune desktop with Psychoscript GUI contract 1.22 and loads in Desktop and Web, including against remote servers. Older releases and the Electron desktop are not supported. `opencode-next-prompt` 0.4.1 and earlier is the predecessor package; its history is in [the pre-split changelog](docs/history/CHANGELOG-pre-split.md).
 
 ## Install
 

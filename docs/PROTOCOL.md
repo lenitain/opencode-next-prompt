@@ -2,7 +2,7 @@
 
 This document owns the shared prediction protocol for both halves of opencode-next-prompt: plugin parts, suggestion state, prompt format, output parsing, options, and version and security rules. User behavior and design rationale are in [User guide](SPEC.md) and [Design](DESIGN.md).
 
-`0.2.0` ships two packages; both declare OpenCode 2.6.6 or later, and the GUI manifest targets contract 1.22. Host-specific interfaces live in the package protocol docs:
+`opencode-next-prompt-tui` `0.2.0` and `opencode-next-prompt-gui` `0.2.1` ship the two packages; both declare OpenCode 2.6.6 or later, and the GUI manifest targets contract 1.22. Host-specific interfaces live in the package protocol docs:
 
 - [Terminal host protocol](../packages/tui/docs/protocol.md)
 - [GUI host protocol (Desktop and Web)](../packages/gui/docs/protocol.md)

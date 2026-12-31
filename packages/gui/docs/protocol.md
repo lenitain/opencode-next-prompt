@@ -8,7 +8,7 @@ This document owns the Psychoscript GUI host surface for `opencode-next-prompt-g
 | --- | --- |
 | `id` | `opencode-next-prompt` |
 | `name` | `Next Prompt` |
-| `version` | Injected from `packages/gui/package.json` (currently `0.2.0`). |
+| `version` | Injected from `packages/gui/package.json` (currently `0.2.1`). |
 | `description` | `Predicts your next message and offers it at the composer.` |
 | `contract` | `1.22` |
 | `entry` | `index.js` |
