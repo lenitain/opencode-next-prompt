@@ -229,7 +229,7 @@ export function createGuiController(ctx: WindowContext, options: Options): GuiCo
       statusOf(session) === "idle" &&
       composer.Text() === ""
     const text = ready && current.kind === "ready" ? current.text : undefined
-    const desired = text !== undefined && options.showAcceptKey ? `${hint()} ${text}` : text
+    const desired = text !== undefined && options.showAcceptKey ? `[${hint()}] ${text}` : text
     if (desired === lastGhost) return
     lastGhost = desired
     try {

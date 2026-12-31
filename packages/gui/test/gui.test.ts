@@ -231,7 +231,7 @@ test("a ready suggestion becomes composer ghost text and accepts into the compos
 
   await waitFor(() => controller.state().kind === "ready")
   expect(controller.state()).toMatchObject({ kind: "ready", sessionID: `${serverID}\n${sessionID}`, text: SUGGESTION })
-  expect(fixture.ghost()).toBe(`→ ${SUGGESTION}`)
+  expect(fixture.ghost()).toBe(`[→] ${SUGGESTION}`)
   const enabled = fixture.command()?.enabled
   expect(typeof enabled === "function" ? enabled() : enabled).toBe(true)
 
@@ -242,7 +242,7 @@ test("a ready suggestion becomes composer ghost text and accepts into the compos
 
   // The suggestion stays ready: clearing the composer shows it again.
   fixture.setText("")
-  expect(fixture.ghost()).toBe(`→ ${SUGGESTION}`)
+  expect(fixture.ghost()).toBe(`[→] ${SUGGESTION}`)
   expect(controller.state().kind).toBe("ready")
 })
 
@@ -314,7 +314,7 @@ test("typing hides the suggestion, clearing shows it again", async () => {
   expect(controller.state().kind).toBe("ready")
 
   fixture.setText("")
-  expect(fixture.ghost()).toBe(`→ ${SUGGESTION}`)
+  expect(fixture.ghost()).toBe(`[→] ${SUGGESTION}`)
 })
 
 test("a busy session, a pending dialog, or another route hides the suggestion", async () => {
@@ -373,7 +373,7 @@ test("Sessions.Changed accepts the reduced session record and falls back to vers
   fixture.fireChanged(reduced)
   await waitFor(() => controller.state().kind === "ready")
   expect(controller.state()).toMatchObject({ kind: "ready", sessionID: `${serverID}\n${sessionID}`, text: SUGGESTION })
-  expect(fixture.ghost()).toBe(`→ ${SUGGESTION}`)
+  expect(fixture.ghost()).toBe(`[→] ${SUGGESTION}`)
 
   const fetches = () => fixture.calls.filter((call) => call.method === "GET" && call.path.includes("/message")).length
   const before = fetches()

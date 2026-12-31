@@ -32,7 +32,7 @@ The accept action is the command `opencode-next-prompt.accept`. Its default bind
 
 ## At the Desktop and Web composer
 
-The suggestion appears as inline ghost text in the composer, prefixed with the accept key: `→ run the tests to confirm the fix`. Press the accept key while the composer is focused and empty. The command is published as `opencode-next-prompt.accept` and listed in **Settings > Shortcuts** for rebinding.
+The suggestion appears as inline ghost text in the composer, prefixed with the accept key in brackets: `[→] run the tests to confirm the fix`. Press the accept key while the composer is focused and empty. The command is published as `opencode-next-prompt.accept` and listed in **Settings > Shortcuts** for rebinding.
 
 The ghost text is hidden while the composer has text, the routed session is not idle, the composer is not active, or another session is routed. Accepting fills the composer and focuses it; clearing the composer shows the suggestion again while it is still current.
 

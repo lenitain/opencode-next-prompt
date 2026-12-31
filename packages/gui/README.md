@@ -16,7 +16,7 @@ OpenCode adds the package to global `opencode.json(c)`. OpenCode Desktop and Web
 
 ## Quick start
 
-After a reply, the composer shows `→ suggestion`. Press the accept key while the composer is focused and empty to fill it in. Suggestions are never sent automatically.
+After a reply, the composer shows `[→] suggestion`. Press the accept key while the composer is focused and empty to fill it in. Suggestions are never sent automatically.
 
 A minimal `opencode.json(c)` entry:
 

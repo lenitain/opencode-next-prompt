@@ -499,7 +499,7 @@ function createGuiController(ctx, options) {
     const current = store.read();
     const ready = session !== null && current.kind === "ready" && current.sessionID === sessionKey(session) && composer.Active() && statusOf(session) === "idle" && composer.Text() === "";
     const text = ready && current.kind === "ready" ? current.text : undefined;
-    const desired = text !== undefined && options.showAcceptKey ? `${hint()} ${text}` : text;
+    const desired = text !== undefined && options.showAcceptKey ? `[${hint()}] ${text}` : text;
     if (desired === lastGhost)
       return;
     lastGhost = desired;

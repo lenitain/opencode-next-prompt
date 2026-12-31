@@ -45,7 +45,7 @@ The controller's session key is `serverId\nsessionId`. Session matching requires
 | `enabled` | Reads the controller's change signal and returns `canAccept(Sessions.Routed())`. |
 | `run` | `accept(true)`; returns `undefined` when the text was inserted and `false` otherwise. |
 
-The ghost-text prefix uses `Commands.Keybind("opencode-next-prompt.accept") ?? options.acceptKey`, so a user rebind in **Settings > Shortcuts** changes the displayed key. With `showAcceptKey: false` the prefix is omitted.
+The ghost-text prefix is `[<key>] `, with the key from `Commands.Keybind("opencode-next-prompt.accept") ?? options.acceptKey`, so a user rebind in **Settings > Shortcuts** changes the displayed key. With `showAcceptKey: false` the prefix is omitted.
 
 ## GUI HTTP calls
 
